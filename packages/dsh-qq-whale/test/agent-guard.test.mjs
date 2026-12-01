@@ -47,7 +47,7 @@ test('installGuard：装执行期拦截，白名单内放行、其余拒绝', ()
   assert.equal(typeof installed.dispose, 'function', '应回传 disposer');
   assert.equal(guards.length, 1);
   const guard = guards[0];
-  assert.equal(guard({ name: 'qq_history' }), undefined);
+  assert.equal(guard({ name: 'qqbot_send_file' }), undefined);
   assert.equal(guard({ name: 'read' }), undefined);
   assert.match(guard({ name: 'bash' }), /不可用/);
   assert.match(guard({ name: 'terminal_open' }), /不可用/);
@@ -124,7 +124,7 @@ test('hideToolsAtFirstStep：名单不变不重复 restrict，名单变了才重
   assert.equal(restricted, 1, '名单没变时不应重复 restrict');
 
   // 名单新增一项（模拟用户把新工具加进白名单）→ 应当再次应用
-  allowNow = [...DEFAULT_ALLOW, 'qq_voice'];
+  allowNow = [...DEFAULT_ALLOW, 'pretend_tool'];
   await handler({}, async () => decision);
   assert.equal(restricted, 2, '名单变化后应重新应用');
 });
@@ -225,7 +225,7 @@ test('installGuard：名单每次调用现读，热改后老 agent 立刻生效'
 
   // 当前名单里没有 bash → 拒
   assert.equal(typeof guardFn({ name: 'bash' }), 'string');
-  assert.equal(guardFn({ name: 'qq_draw' }), undefined, '白名单内的工具应放行');
+  assert.equal(guardFn({ name: 'qqbot_send_file' }), undefined, '白名单内的工具应放行');
 
   // 热改：把 pretend 工具加进名单 → 无需重装守卫即可放行
   allowNow = [...DEFAULT_ALLOW, 'pretend_tool'];

@@ -24,6 +24,7 @@
 
 import { DEFAULT_ALLOW, isRestrictionActive, readConfig, wantsHide } from './config.js';
 
+
 // 便于测试与外部复用：白名单只此一份，不另抄。
 export { DEFAULT_ALLOW };
 

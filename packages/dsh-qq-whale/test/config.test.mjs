@@ -68,20 +68,21 @@ test('删掉的字段不存在：enabled / hideFromModel / presetId 都不再是
   assert.deepEqual(cfg, { mode: 'hide', allowTools: DEFAULT_ALLOW });
 });
 
-test('白名单是 25 项，且刻意不含通用的 web_search / web_fetch', () => {
-  assert.equal(DEFAULT_ALLOW.length, 25);
-  assert.equal(new Set(DEFAULT_ALLOW).size, 25, '不能有重复项');
-  // 联网由 qq_websearch / qq_webfetch 负责，通用版重复且更弱
+test('白名单与官方 QQ Bot 协议对齐：15 项，且刻意不含通用 web/终端/子代理工具', () => {
+  assert.equal(DEFAULT_ALLOW.length, 15);
+  assert.equal(new Set(DEFAULT_ALLOW).size, 15, '不能有重复项');
+  // 换协议后必须让位给官方工具名，并挡掉终端/子代理/工作流这类重型工具
+  for (const banned of ['terminal_open', 'bash', 'subagent', 'workflow', 'create_worktree']) {
+    assert.equal(DEFAULT_ALLOW.includes(banned), false, banned + ' 不该在白名单');
+  }
+  assert.equal(DEFAULT_ALLOW.includes('qqbot_send_file'), true, '官方发文件工具必须在');
+  // 换官方协议后：没有 qq_* 联网/表情包工具，通用 web 工具也不该进来
   assert.equal(DEFAULT_ALLOW.includes('web_search'), false);
   assert.equal(DEFAULT_ALLOW.includes('web_fetch'), false);
-  assert.ok(DEFAULT_ALLOW.includes('qq_websearch'));
-  assert.ok(DEFAULT_ALLOW.includes('qq_webfetch'));
   // 识图唯一通路，不能删
   assert.ok(DEFAULT_ALLOW.includes('read_image'));
-  // 表情包：用户 2026-11-14 要求开启存与偷，工具必须可见
-  assert.ok(DEFAULT_ALLOW.includes('qq_sticker'));
-  // 语音：TTS 工具必须可见（2026-11-15）
-  assert.ok(DEFAULT_ALLOW.includes('qq_voice'));
+  // 语音/文件发送走官方 qqbot_send_file（语音靠扩展名分流）
+  assert.ok(DEFAULT_ALLOW.includes('qqbot_send_file'));
   // 危险能力不该出现
   for (const dangerous of ['bash', 'subagent', 'workflow', 'terminal_open']) {
     assert.equal(DEFAULT_ALLOW.includes(dangerous), false, `${dangerous} 不该在白名单里`);

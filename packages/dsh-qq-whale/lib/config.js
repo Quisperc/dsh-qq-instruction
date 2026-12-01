@@ -47,14 +47,13 @@ export const DEFAULT_MODE = 'hide';
  * 而 shell、子代理、后台任务这类根本不在名单里。
  */
 export const DEFAULT_ALLOW = [
-  // QQ 自有能力
-  'qqbot', 'qqconfig', 'qqgroup', 'qqauth',
-  'qq_history', 'qq_imgsearch', 'qq_websearch', 'qq_webfetch', 'qq_draw', 'qq_sticker', 'qq_voice',
-  // 工作区读写（QQ_msg 里的记忆与临时文件依赖它们）
+  // 官方 QQ Bot 协议（@tencent-connect/dsh-qqbot 0.5.x）注册的工具
+  'qqbot_send_file',
+  // 读写
   'read', 'write', 'edit', 'read_image',
-  // 与人交互
+  // 提问与待办
   'ask_user_question', 'todo_write',
-  // 记忆（QQ 工作区自带独立记忆库）
+  // 记忆
   'memory_search', 'memory_read', 'memory_remember', 'memory_update',
   'memory_project', 'memory_find_similar', 'memory_dream', 'memory_home',
 ];
