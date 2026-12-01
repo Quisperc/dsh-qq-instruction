@@ -1,5 +1,10 @@
 # 配置字段参考（插件 v0.14.0）
 
+<!-- data-doc-status -->
+> 🕚 **已过期（2026-12-01）**：本文描述的是 `@sputnikzaychik/dsh-qq-bot` 0.14.0 的配置，该插件已停用。
+> 官方插件 `@tencent-connect/dsh-qqbot` 的字段见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) 与 [架构说明 §4](../05-handover/ARCHITECTURE.md)。
+
+
 > 字段来源：插件包内 `docs/DEVELOPMENT.md` 的真实 schema，非推测。
 > **可直接用的版本**：[`../../config/cordis.patch.yml`](../../config/cordis.patch.yml)（已按真实环境填好）。
 >

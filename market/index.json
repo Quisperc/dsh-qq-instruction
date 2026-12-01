@@ -65,11 +65,11 @@
       "versions": [
         {
           "version": "0.6.1",
-          "publishTimestamp": 1796140075,
+          "publishTimestamp": 1796141884,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "fffea2feff8f91b00a52209987c5aa3a39ca4c0d",
+            "commit": "210315553f5bee45e953e147ed7ab0169e19eebe",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -111,8 +111,8 @@
         "zh": "QQ 语音回复（TTS）"
       },
       "description": {
-        "en": "Adds a qq_voice tool that synthesizes speech and sends a record segment over its own send-only OneBot connection. Off by default.",
-        "zh": "装上即多一个 qq_voice 工具：把文字合成语音，用自己的只发不收 OneBot 连接发出 record 段。默认关闭。"
+        "en": "Adds a qq_voice tool: synthesizes speech to an audio file and returns its path; sending is done by the official plugin via qqbot_send_file. Disabled by default.",
+        "zh": "装上即多一个 qq_voice 工具：把文字合成语音并落盘返回路径，发送交给官方插件的 qqbot_send_file。默认关闭。"
       },
       "icon": "../packages/dsh-qq-voice/icon.svg",
       "author": "civer",
@@ -136,6 +136,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.4.0",
+          "publishTimestamp": 1796141884,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "210315553f5bee45e953e147ed7ab0169e19eebe",
+            "path": "packages/dsh-qq-voice"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.3.2",
           "publishTimestamp": 1796140075,
@@ -236,12 +249,25 @@
       },
       "versions": [
         {
-          "version": "0.14.3",
-          "publishTimestamp": 1796140075,
+          "version": "0.15.0",
+          "publishTimestamp": 1796141884,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "fffea2feff8f91b00a52209987c5aa3a39ca4c0d",
+            "commit": "210315553f5bee45e953e147ed7ab0169e19eebe",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
+        {
+          "version": "0.14.3",
+          "publishTimestamp": 1796141878,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "210315553f5bee45e953e147ed7ab0169e19eebe",
             "path": "packages/dsh-qq-whale"
           },
           "engines": {

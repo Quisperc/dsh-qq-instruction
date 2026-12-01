@@ -1,6 +1,10 @@
 # 架构说明
 
 <!-- data-doc-status -->
+> 🕚 **部分过期（2026-12-01）**：本文描述的拓扑是 NapCat/OneBot 时代（含 adapter 子进程、自建第二条 WS）。现行拓扑见 [架构说明](../05-handover/ARCHITECTURE.md) 与 [ADR-014](./decisions/ADR-014-official-qqbot.md)。
+
+
+<!-- data-doc-status -->
 > **本文是解释层**（为什么这样设计）。要动手改配置、装插件、排障、回滚，一律去 [`../05-handover/OPERATIONS.md`](../05-handover/OPERATIONS.md)；
 > 要「消息怎么走」的逐步旅程，看 [`../05-handover/ARCHITECTURE.md`](../05-handover/ARCHITECTURE.md)。
 

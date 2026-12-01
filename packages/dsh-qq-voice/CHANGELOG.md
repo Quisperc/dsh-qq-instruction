@@ -2,6 +2,32 @@
 
 本文件只记**这个包**的变化。仓库级变更见根目录 `CHANGELOG.md`。
 
+## [0.4.0] - 2026-12-01
+
+**发送链路整体移交官方插件**：本包从「自己连 OneBot WS 发 record」改为「只合成落盘、返回路径」。
+
+### Changed
+- `qq_voice` 现在**只合成并写文件**，返回 `{ ok, path, bytes, seconds, voice, seed, rate, pitch, volume, next }`；
+  发送交给 `@tencent-connect/dsh-qqbot` 的 `qqbot_send_file`（按扩展名走 `sendVoice()`）
+- 工具描述明确写出「不会发送，必须再调 `qqbot_send_file`」，避免模型以为已经发出
+- 新增 `next` 字段，直接把下一步命令与路径拼好
+
+### Added
+- 配置 `outDir`（产物目录，需在官方插件 `sendFile.extraRoots` 内）
+- 配置 `keepFiles`（按 mtime 保留最近 N 个，0 = 不清理）
+- `audioSeconds()`：解析 WAV 头算真实时长；`pruneOutputs()`：清理旧产物
+- 支持官方协议群聊消息头 `[昵称 (openid)]`（可识别，但**不含身份标记**，故 `isOwner=false`）
+
+### Removed
+- `lib/sender.js` 与 `test/sender.test.mjs`（第二条 WS、`record` 段、只发不收纪律全部作废）
+- 配置：`mode`、`wsUrl`、`accessToken`、`allowGroups`、`profilePath`、`idleCloseMs`
+- `package.json` 的 `./sender` 导出
+- `checkTarget()` / `readPolicyFromText()`（不再有发送目标与群白名单要校验）
+
+### Tests
+- 重写 guard / tool-contract 测试；新增落盘、自动建目录、`keepFiles` 清理、时长解析、节流先于合成等
+- 92 项全过（原 92 项中含 sender 测试，已随模块删除）
+
 ## [Unreleased] - 2026-11-15
 
 把语音参数的**决定权交给模型**：音色与种子不再是配置里钉死的常量。

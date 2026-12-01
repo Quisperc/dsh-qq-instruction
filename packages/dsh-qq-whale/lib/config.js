@@ -49,6 +49,8 @@ export const DEFAULT_MODE = 'hide';
 export const DEFAULT_ALLOW = [
   // 官方 QQ Bot 协议（@tencent-connect/dsh-qqbot 0.5.x）注册的工具
   'qqbot_send_file',
+  // TTS：合成落盘后由 qqbot_send_file 发出去（两步，见 dsh-qq-voice README）
+  'qq_voice',
   // 读写
   'read', 'write', 'edit', 'read_image',
   // 提问与待办

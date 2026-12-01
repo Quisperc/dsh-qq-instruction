@@ -1,5 +1,10 @@
 # NapCat 侧配置
 
+<!-- data-doc-status -->
+> 🕚 **已过期（2026-12-01）**：NapCat/OneBot 通道已停用。现行方案是官方 QQ Bot 协议（出站 WebSocket，无需自建 NapCat）。
+> 现行文档：[架构说明](../05-handover/ARCHITECTURE.md) · [运维手册](../05-handover/OPERATIONS.md) · [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)。
+
+
 ---
 
 ## 零、实测结论 + 一个要处理的安全问题

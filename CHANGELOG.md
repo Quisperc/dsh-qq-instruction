@@ -4,6 +4,28 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [1.41.0] - 2026-12-02（官方 QQ Bot 协议落地：文档重写 + 语音改造 + 清理旧通道）
+
+### Changed — 文档
+- `ARCHITECTURE.md` 整篇重写（九节：链路图 / 部件职责 / 消息十步 / 三层权限 / 为何弃 NapCat / 常见误解 / 目录索引 / 进程边界 / 排障）
+- `OPERATIONS.md` 局部重写并新增 §5.8「官方协议排障清单」（TCP 对端反查、入站会话目录、request/header 陷阱、model/selection、群里收不到的四种原因）
+- `tool-surface.md` 改为 16 项白名单；NapCat 时代文档统一加 🕚已过期横幅
+
+### Changed — dsh-qq-voice v0.4.0：从「自建 WS 发送」改为「TTS 落盘」
+- 工具只做「合成 → 写入 `outDir` → 返回 path」，发送交给官方 `qqbot_send_file`（按扩展名当语音发）
+- 删除 `lib/sender.js` 与全部 OneBot 发送配置（wsUrl/accessToken/mode/allowGroups/profilePath/idleCloseMs）
+- 新增 `outDir` / `keepFiles`；返回体带 `next` 明确指引下一步
+- 测试 123 → 92 项（发送层测试随实现删除，新增落盘/清理/节流先于合成等）
+
+### Changed — dsh-qq-whale
+- 白名单 15 → **16 项**（加 `qq_voice`）
+- 会话识别彻底去掉旧 `qqbot-` 前缀兜底（不兼容旧协议）
+- 新增 `lib/workspace-group.js`：新 QQ 会话自动挂进 cwd 对应工作区（修「未分组」）
+- 人格卡并入 preset 的 `persona.prefix`（旧 `persona.text` 通道已随插件退役）
+
+### Removed
+- profile 里 `@sputnikzaychik/dsh-qq-bot` 与旧 voice 配置块、软链、NapCat 注释全部清除
+
 ## [1.40.0] - 2026-11-15（插件清单更新 + 表情包收集阈值定位）
 
 ### Changed — docs

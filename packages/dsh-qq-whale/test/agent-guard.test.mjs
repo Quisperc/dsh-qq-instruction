@@ -4,11 +4,14 @@ import { DEFAULT_ALLOW, hideTools, hideToolsAtFirstStep, installAgentGuard, inst
 
 /** 造一个 agent，tools 服务可定制。 */
 function fakeAgent(id, options = {}) {
+  const preset = options.preset ?? 'qq';
   const guards = [];
   const restricts = [];
   const defs = options.defs ?? [];
   const agent = {
     id,
+    // 官方协议：会话 id 是 session-<uuid>，preset 在 session.header 上
+    session: { id, header: { agentPreset: preset } },
     ctx: {
       get: (key) => {
         if (key !== 'tools' || options.noTools) return undefined;
@@ -29,11 +32,11 @@ function fakeAgent(id, options = {}) {
 }
 
 // ---------------------------------------------------------------- isQqAgent
-test('isQqAgent：只认 qqbot- 前缀', () => {
-  assert.equal(isQqAgent({ id: 'qqbot-private-507678128' }), true);
-  assert.equal(isQqAgent({ id: 'qqbot-group-778916943' }), true);
-  assert.equal(isQqAgent({ id: 'session-abc' }), false);
-  assert.equal(isQqAgent({ id: undefined, session: { id: 'qqbot-x' } }), true);
+test('isQqAgent：只认 session.header.agentPreset === "qq"', () => {
+  assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc', header: { agentPreset: 'qq' } } }), true);
+  assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc' } }), false);
+  assert.equal(isQqAgent({ id: 'session-abc', session: { header: { agentPreset: 'cordis' } } }), false);
+  assert.equal(isQqAgent({ id: 'qqbot-private-1' }), false, '旧前缀已不受管');
   assert.equal(isQqAgent(null), false);
   assert.equal(isQqAgent({}), false);
 });
@@ -155,11 +158,11 @@ test('installAgentGuard：只处理 QQ agent；mode=hide 时装 guard 并挂 pre
   const readConfig = () => ({ mode: 'hide', allowTools: DEFAULT_ALLOW });
   assert.equal(installAgentGuard(ctx, { readConfig }), true);
 
-  const web = fakeAgent('session-xyz', { onPreStep: () => { preStep += 1; } });
+  const web = fakeAgent('session-xyz', { preset: 'standard', onPreStep: () => { preStep += 1; } });
   handler({ agent: web.agent });
   assert.equal(web.guards.length, 0, 'Web 会话不该被碰');
 
-  const qq = fakeAgent('qqbot-group-1', {
+  const qq = fakeAgent('session-group-1', {
     defs: [...DEFAULT_ALLOW, 'bash'],
     onPreStep: () => { preStep += 1; },
   });
@@ -256,8 +259,8 @@ test('installAgentGuard：重载时补装存量 QQ agent，卸载时撤掉 guard
   // 2026-11-15 事故的根治：agent 长期存活，重载只影响新 agent → 必须补装存量；
   // 同时官方规范要求「两个属主」，插件卸载要能把装上去的 guard 撤掉。
   const live = [
-    { id: 'qqbot-private-1', ctx: { get: () => ({ guard: () => () => { qqRemoved += 1; }, definitions: () => [], restrict: () => ({ ok: true }) }) } },
-    { id: 'other-session', ctx: { get: () => ({ guard: () => () => {}, definitions: () => [], restrict: () => ({ ok: true }) }) } },
+    { id: 'session-private-1', session: { id: 'session-private-1', header: { agentPreset: 'qq' } }, ctx: { get: () => ({ guard: () => () => { qqRemoved += 1; }, definitions: () => [], restrict: () => ({ ok: true }) }) } },
+    { id: 'other-session', session: { id: 'other-session', header: { agentPreset: 'cordis' } }, ctx: { get: () => ({ guard: () => () => {}, definitions: () => [], restrict: () => ({ ok: true }) }) } },
   ];
   let qqRemoved = 0;
   const handlers = {};
@@ -282,6 +285,6 @@ test('isQqAgent：官方协议下按 preset=qq 识别（会话 id 是 session-<u
   assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc', header: { agentPreset: 'qq' } } }), true);
   assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc', header: { agentPreset: 'standard' } } }), false);
   assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc' } }), false, '无 meta 不认');
-  // 残留的老 OneBot 会话仍受管
-  assert.equal(isQqAgent({ id: 'qqbot-private-1' }), true);
+  // 旧 qqbot- 前缀不再受管（明确不兼容旧协议）
+  assert.equal(isQqAgent({ id: 'qqbot-private-1' }), false);
 });

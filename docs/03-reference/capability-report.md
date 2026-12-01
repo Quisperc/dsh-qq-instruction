@@ -1,6 +1,11 @@
 # 能力验证报告（实测）
 
 <!-- data-doc-status -->
+> 🕚 **已过期（2026-12-01）**：本文基于 NapCat/OneBot 时代的端点实测。官方协议已自带语音转文本与 `sendVoice`，识图/生图路径也完全不同。
+> 现行能力清单见 [运维手册 §9](../05-handover/OPERATIONS.md) 与 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)。
+
+
+<!-- data-doc-status -->
 > ⚠️ **部分结论已过期（2026-11-14 复核）**：本文关于「识图」的判断已被推翻——现在识图走 agent 自己 `read_image` 看落盘原图，qq-bot 自带的「描述注入」实测空返回（改 maxTokens 也无效）。生图与 ASR 的实测记录仍可参考。
 
 > 全部结论来自**用你的 Key 真实调用**，不是查文档得来的。

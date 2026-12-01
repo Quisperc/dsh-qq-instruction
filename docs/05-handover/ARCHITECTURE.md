@@ -1,199 +1,202 @@
 # QQBot 架构说明（写给完全不懂的人）
 
-> 这份文档假设你**没听说过** DSH、Cordis、OneBot，也不写代码。
-> 读完之后你应该能回答三个问题：QQ 里的一句话，是怎么变成机器人的回复的；出问题该去看哪个文件；哪些说法是常见的误解。
->
-> 本文只讲**这台机器上**的实际部署（版本号、路径都是真的）。换一台机器，路径可能变，结构不变。
+> 适用环境：DSH `0.2.2-rc.5` · profile `web` · `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.14.x`
+> 最后核对：**2026-12-01**（NapCat/OneBot 已停用，当前走**官方 QQ Bot 协议**；旧方案冻结在 tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）
+> 读者：第一次接手这台机器的人／Agent。**读完这篇再动手**；操作细节在 [`OPERATIONS.md`](./OPERATIONS.md)。
 
 ---
 
 ## 0. 先看一张图
 
 ```
- 你的手机 QQ
-      │  ① 你发一条消息（QQ 自己的私有协议，别人看不懂）
-      ▼
- ┌───────────────────────────────┐
- │ NapCat（外部服务，不在这台机器上）│  ② 把 QQ 私有协议翻译成 OneBot 11 JSON
- │ wss://qapi.civer.cn           │  ③ 用 WebSocket 把 JSON 推过来
- │ Bot QQ 2174357664             │
- └───────────────────────────────┘
-      │  ④ 长连接（WebSocket）
-      ▼
- ═══════════ 容器边界（1Panel Docker）═══════════
- ┌─────────────────────────────────────────────┐
- │ DSH 主进程（dsh web，监听 127.0.0.1:3080）    │
- │                                             │
- │  ┌───────────────────────────────────────┐  │
- │  │ dsh-qq-bot 插件（接线员）                │  │
- │  │  ⑤ 判断这条消息该不该理（准入）           │  │
- │  │  ⑥ 找到/创建「这个聊天」对应的会话         │  │
- │  └───────────────────────────────────────┘  │
- │         │ ⑦ 派出 adapter 子进程去连 NapCat    │
- │         ▼                                   │
- │  ┌──────────────┐   ⑧ 组装 agent（人设+工具） │
- │  │ adapter 子进程│───▶ ┌──────────────────┐  │
- │  │ 只负责收发字节 │     │ agent（执行者）     │  │
- │  └──────────────┘ ◀─── │ 调用模型生成回复     │  │
- │                        └──────────────────┘  │
- │                              │ ⑨ 模型 provider│
- │                              ▼  (leaflow 云端) │
- │                        deepseek-v4.1-flash-1017│
- └─────────────────────────────────────────────┘
-      │ ⑩ 回复沿着原路返回（DSH → adapter → WS → NapCat → QQ）
-      ▼
- 你的手机 QQ 显示回复
+   QQ 用户（私聊 / 群聊）
+        │
+        │  ① 用户在 QQ 里发消息
+        ▼
+┌──────────────────────────────┐
+│  QQ 开放平台                  │   ② 平台判断这条消息推不推给机器人
+│  api.sgroup.qq.com            │      · 群里：**只推 @ 机器人的**（除非申请「全量群消息」）
+│                              │      · 私聊：只推已与机器人发起过对话的用户
+└──────────┬───────────────────┘
+           │ ③ 出站 WebSocket（机器人主动连平台，**不需要公网 IP**）
+           ▼
+┌──────────────────────────────┐
+│  dsh-qqbot（官方插件）         │   ④ 归一化消息、语音转文本、下载图片
+│  @tencent-connect/           │   ⑤ 按「群/人」找会话，没有就新建一个 agent
+│   dsh-qqbot 0.5.5            │      会话 id = session-<uuid>，meta.agentPreset=qq
+└──────────┬───────────────────┘
+           │ ⑥ ctx.agents（DSH 的 Agent 运行时）
+           ▼
+┌──────────────────────────────┐
+│  DSH（0.2.2-rc.5, :3080）     │   ⑦ preset `qq` 决定「挂哪些插件、带什么系统提示」
+│  ├─ preset qq（whale 提供）    │   ⑧ dsh-qq-whale 收窄工具面（白名单 15 项）
+│  ├─ 工具与记忆（meow-memory）  │   ⑨ 调模型生成回复
+│  └─ LLM：leaflow/            │
+│      deepseek-v4.1-flash-1017│
+└──────────┬───────────────────┘
+           │ ⑩ 回复走同一条 WebSocket 发回 QQ
+           ▼
+      QQ 用户看到回复（文字 / 图片 / 文件 / 语音）
 ```
 
-记住一句话：**消息进来是一条路，回复出去是同一条路倒着走。** 中间任何一个环节断了，表现都是「机器人不说话」。
+**一句话**：机器人主动连 QQ 平台，消息进来交给 DSH 的某个 Agent 处理，回复原路发回去。
+**没有 NapCat、没有反向代理、没有第二条连接。**
 
 ---
 
 ## 1. 一句话总览
 
-QQ 客户端 → **NapCat**（协议翻译 + 门卫）→ **dsh-qq-bot**（接线员，负责收发与会话）→ **DSH**（大脑/宿主）→ **agent**（被赋予人设和能力的执行者）→ 回复沿原路返回。
-
-再通俗一点：
-
-- **NapCat 是翻译官**：QQ 说的话只有 QQ 自己懂，NapCat 翻译成一种叫 OneBot 11 的通用格式。
-- **dsh-qq-bot 是接线员**：决定谁的电话该接、接到哪个分机上。
-- **DSH 是公司**：提供办公室（进程）、人事档案（会话）、公共设施（工具、模型接口）。
-- **agent 是员工**：临时被分配了岗位说明（人设）和工作权限（工具），干完这一单就歇着。
-- **模型 provider 是外部顾问**：真正「想出这句话」的是它，不在你机器上。
+> 用**腾讯官方的 QQ Bot 协议**，把 QQ 私聊/群聊接进 DSH；`dsh-qq-whale` 负责「QQ 会话只能用该用的工具」，其余一切（收发、语音、文件、图片）都由官方插件自带。
 
 ---
 
-## 2. 六个角色：谁写的、装在哪、坏了什么样
+## 2. 组成部件：谁负责什么、不负责什么
 
-| 角色 | 谁开发的 | 装在哪 / 在哪运行 | 它坏了会怎样 |
+| 部件 | 版本 | 负责 | **不负责** |
 |---|---|---|---|
-| **QQ 客户端** | 腾讯 | 你自己的手机/电脑 | 消息发不出去；与机器人无关 |
-| **NapCat** | 第三方开源（社区） | **机器外部**，地址 `wss://qapi.civer.cn`，登录的 Bot QQ 是 `2174357664` | 机器人完全不说话；`qqbot status` 会显示未连接 |
-| **dsh-qq-bot** | 第三方社区插件（作者 sputnikzaychik），版本 **v0.14.0** | `/data/dsh/profiles/web/node_modules/@sputnikzaychik/dsh-qq-bot` | 连上了但永远不回；设置页的「QQ 机器人」打不开 |
-| **DSH 本体** | DeepSeek 官方，版本 **0.2.2-rc.3** | `/usr/local/lib/node_modules/@deepseek-ai/dsh` | 整个网页打不开（不是 QQ 的问题，是宿主没了） |
-| **dsh-qq-whale** | 本仓库自己写的，版本 **v0.14.0** | 源码 `/data/dsh/home/QQBotV2/dsh-qq-instruction/packages/dsh-qq-whale`，通过软链接进 profile | 新会话建不起来 → 机器人对每条消息都回「内部错误」 |
-| **dsh-qq-vault** | 本仓库自己写的，版本 **v0.5.0** | 同仓库 `packages/dsh-qq-vault`，软链进 profile | 只是设置页少了「QQBot 备份」卡片，**QQ 主链路不受影响** |
-| **模型 provider** | leaflow（第三方云服务） | 不在这台机器上；模型 `deepseek-v4.1-flash-1017` | 有「正在输入」但没回复；日志里出现模型调用失败 |
+| **QQ 开放平台** | — | 消息投递、@ 判定、权限与审核、语音自带 ASR | 不跑任何我们的代码 |
+| **`@tencent-connect/dsh-qqbot`**（官方插件） | `0.5.5`（peer：`@tencent-connect/qqbot-connector@1.2.0`） | 连平台、收发消息、语音转文本、下载图片/文件、发语音/文件/图片、OpenID 白名单与配对码 | 不管人格、不管工具收窄、不往 DSH 的工作区分组注册会话 |
+| **`dsh-qq-whale`**（自研） | `0.14.x` | 提供 preset `qq`；把 QQ 会话的工具面收窄到白名单 15 项 | **不写人格**（人格在官方插件的 `groupPrompt`/`directPrompt`）、不改别的插件配置 |
+| **`dsh-qq-vault`**（自研） | `0.6.1` | 设置页逐项备份/导入 profile 配置 | ⚠️ **尚未适配**官方协议的新配置段（`appId`/`access.*`/`media.*`/`vision.*`） |
+| **meow-memory** | `0.32.x` | 跨会话记忆，按工作区存 `QQ_msg/.dsh-meow/memory.db` | 不区分群聊/私聊（同一份记忆） |
+| **DSH** | `0.2.2-rc.5` | Agent 运行时、会话存储、工具注册、Host 与 Web UI | 不直接连 QQ |
+| **LLM** | `leaflow/deepseek-v4.1-flash-1017` | 生成回复 | — |
 
-两个补充说明：
-
-- **插件（plugin）** 是什么？可以理解成「给 DSH 装的一块功能电路板」。装上不等于通电，还要被写进配置清单（见第 4 节误解 2）。
-- **谁是「第三方」**？`dsh-qq-bot` 是社区作者写的、通过 npm 下载的；`dsh-qq-whale` 与 `dsh-qq-vault` 是我们自己仓库里的，改它们要改源码。
+**已停用、准备移除**：`@sputnikzaychik/dsh-qq-bot 0.14.0`（NapCat 通道）、`dsh-qq-voice 0.3.2`（官方协议自带 `sendVoice`，不需要它）。
+它们已从组合树禁用，但 profile 里还留着配置块，`dump-config` 会打印 `entry "dsh-qq-bot" not found` 的警告——**这是预期现象**，清理见 OPERATIONS。
 
 ---
 
-## 3. 一条消息的完整旅程
+## 3. 一次消息的完整生命周期
 
-假设你在群里 @ 了机器人，说「在吗」。
-
-### 3.1 正常流程（10 步）
-
-| 步 | 发生了什么 | 通俗解释 |
+| # | 发生什么 | 关键点 / 出问题时的表现 |
 |---|---|---|
-| ① | 你的 QQ 把消息发给腾讯服务器 | 正常聊天 |
-| ② | NapCat 收到后，翻译成 OneBot 11 格式的 JSON | 翻译官把外语翻成普通话 |
-| ③ | NapCat 通过 WebSocket 把 JSON 推给本机 | 电话打进来了 |
-| ④ | DSH 里的 **adapter 子进程**收到这串 JSON | 前台接起电话 |
-| ⑤ | **dsh-qq-bot** 判断准入：这个群在白名单吗？是 @ 吗？私聊允许吗？ | 接线员核对：这通电话要不要转 |
-| ⑥ | 找到「这个聊天」对应的 DSH 会话；没有就新建一条 | 找到这位客户的历史档案，没有就新建一份 |
-| ⑦ | 组装 agent：按 `preset` 决定挂哪些插件，把 `persona.text`（人设卡）拼进**第一轮** | 给员工发岗位说明和工作权限 |
-| ⑧ | agent 把上下文发给模型 provider，模型决定说什么、要不要调工具 | 员工请示外部顾问 |
-| ⑨ | 需要调工具时（查历史、搜网页、画图…）由 agent 调用，结果回填后再问模型 | 员工去查资料再汇报 |
-| ⑩ | 最终文本交给 adapter，沿原路发回 NapCat，NapCat 发到 QQ | 回复送出门 |
-
-### 3.2 每一步失败会有什么表现
-
-| 失败在哪 | 你会看到什么 | 先查哪里 |
-|---|---|---|
-| ②/③ NapCat 断了 | 完全不回，像死了一样 | `qqbot` 工具的 status，看 `connected` |
-| ④ adapter 崩了 | 同样完全不回；status 里 adapter 的 pid 会变或消失 | status 里的 `adapter.pid` / `restarts` |
-| ⑤ 准入拦下 | 只有部分群不回（比如没 @ 就不理，这是设计） | `profiles/web/cordis.patch.yml` 里 `group` / `private` 段 |
-| ⑥/⑦ 建会话失败 | 回一句「内部错误」「无法创建对话会话」 | 插件 `dsh-qq-whale` 是否在、`agentPresetCustom` 填的 id 是否存在 |
-| ⑧ 模型调用失败 | 有「正在输入」，最后没消息 | 日志里找模型报错；确认 provider 凭据 |
-| ⑨ 工具报错 | 会说话，但内容变成「工具被拒绝」「找不到」 | 会话日志里 `tool` 相关事件 |
-| ⑩ 发送失败 | agent 认为发了，你收不到 | status 里的 `errors` / `chunksSent` |
+| 1 | 用户在 QQ 发消息 | 群里**必须 @ 机器人**；私聊需先与机器人发起过对话 |
+| 2 | QQ 平台决定是否投递 | 没投递 = 平台侧就没到，DSH 里什么都不会发生 |
+| 3 | 机器人→平台的 **WebSocket**（出站）收到事件 | 连接断了会重连；判断是否连上见 OPERATIONS §5.8 |
+| 4 | 官方插件归一化消息 | 语音 → 读 QQ 的 `asr_refer_text`，渲染成 `[Voice message] <文本>`（`voiceSource: stt\|asr\|fallback`） |
+| 5 | 按「会话键」找会话，没有就建 agent | 会话 id 形如 `session-<uuid>`；`cwd` = `QQ_msg`；`meta.agentPreset='qq'` |
+| 6 | 组系统提示 | preset `qq` 提供风格锚点（「你是群里的聊天搭子，不是助手」）+ 插件的 `groupPrompt`/`directPrompt` + DSH 自身段落 |
+| 7 | **工具面收窄** | `dsh-qq-whale` 在 agent 创建时装执行期守卫；首个 `pre-step` 把白名单外的工具从可见列表摘掉 |
+| 8 | 调模型 | 模型看到的是**收窄后**的工具 + 系统提示 + 历史 + 记忆 |
+| 9 | 模型产出回复 | 可能带工具调用（读文件、记忆检索等） |
+| 10 | 回复发回 QQ | 文字直接发；**语音=发一个音频文件**（插件按扩展名分流 `.mp3/.wav/.ogg/.aac/.silk/.amr → sendVoice()`）；图片/文件走 `qqbot_send_file` |
 
 ---
 
-## 4. 两个最容易混淆的概念
+## 4. 认证与权限（三层，别混）
 
-### 4.1 `preset` 不是沙箱，它只是一张「能力清单」
+### 4.1 第一层：机器人身份（AppID / AppSecret）
 
-**preset** 可以想成一份**排班表**：告诉 DSH「这个会话要把哪些插件挂上来」。
-
-关键是：**排班表决定不了谁能进门。** 在这台机器上，除了排班表里挂的那些插件，DSH 还有一大批「全局注册」的工具（比如执行命令、开终端、派子任务）。这些工具对会话里的人是**默认看得见**的，除非有人显式把它们挡掉。
-
-所以：
-
-| 说法 | 对不对 |
+| 项 | 在哪 |
 |---|---|
-| 「用了受限 preset，它就碰不到危险工具了」 | ❌ 错。实测会话里曾经能看见 82 个工具 |
-| 「真要限制必须显式调用 `tools.guard()`（执行期拦）或 `tools.restrict()`（连看都看不见）」 | ✅ 对。这两件事都由 `dsh-qq-whale` 的 `agent-guard.js` 做，与 preset 无关 |
+| `appId` / `appSecret` | profile 的 `- id: im-qqbot` 段；AppSecret 在 [q.qq.com](https://q.qq.com) 机器人「开发设置」里，**只显示一次** |
+| 失效表现 | 连不上平台；`/proc/<pid>/net/tcp` 里看不到到 `api.sgroup.qq.com` 的 ESTABLISHED 连接 |
 
-本仓库的做法分两层：`preset-qq` 只决定挂哪些插件行；真正的收窄由 `dsh-qq-whale` 的 `lib/agent-guard.js` 完成——agent 创建时装 `tools.guard()`（执行期拦截），首个 `agent/pre-step` 再用 `tools.restrict()` 把白名单外的工具从可见列表里摘掉（25 项白名单，改哪个由设置页的 `allowTools` 决定）。
+> 常见事故：把安装命令 `@tencent-connect/dsh-qqbot@latest` 粘进了 `appSecret` 字段。**密钥应是 32 位左右的随机串**，不是包名。
 
-### 4.2 人设（人格）有两条通道，别以为写一处就够了
+### 4.2 第二层：谁能跟机器人说话（OpenID 白名单）
 
-| 通道 | 写在哪 | 什么时候进模型 | 效果 |
-|---|---|---|---|
-| **风格锚点** | `preset-qq` 里的 `persona.prefix` | **每一轮**都在系统提示里 | 一直在提醒「你不是助手，是群友」 |
-| **人设卡** | `dsh-qq-bot` 的 `persona.text`（约 4.5k 字） | **只在会话第一轮**，拼在用户消息末尾 | 一次讲清「你是谁、性格、雷区、说话方式」 |
+| 概念 | 说明 |
+|---|---|
+| **OpenID** | 平台给每个用户/群发的**不透明 ID，不是 QQ 号**，也不是群号 |
+| 三种模式 | `access.c2cMode` / `access.groupMode`：`open`（默认）/ `allowlist` / `disabled` |
+| 怎么加白名单 | ①**配对码**：在设置里生成，让用户在对应对话里发给机器人；② 手动按 OpenID 批量添加；③ 导出/复制 |
+| 平台还有一道闸 | 群里**只推 @ 机器人的消息**；插件的 `requireMention: false` 只是「收到后不过滤」，**不能让平台多推** |
 
-两条通道不冲突，但**会各说一遍「你是谁」**。也正因人设卡只发一次，它不占每轮的 token，**不要为了省 token 去砍它**。
+### 4.3 第三层：这个会话能用哪些工具（preset + whale）
+
+| 机制 | 谁提供 | 作用 |
+|---|---|---|
+| preset `qq` | `dsh-qq-whale` | 决定**挂哪些插件行**、系统提示带什么 |
+| `tools.guard()` | `dsh-qq-whale` | **执行期**拦截：白名单外的调用被拒（安全底线） |
+| `tools.restrict()` | `dsh-qq-whale` | **改可见名单**：模型连 schema 都看不到（省 token、少干扰） |
+| 白名单 | `dsh-qq-whale` 的 `DEFAULT_ALLOW` | **15 项**，见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md) |
+
+> ⚠️ `preset` **不等于**沙箱：它只决定挂哪些行，不收窄全局注册的工具。真正的收窄是 whale 的 guard/restrict。
 
 ---
 
-## 5. 目录与文件索引
+## 5. 为什么不再用 NapCat / OneBot
+
+旧链路是 `NapCat → OneBot 11 正向 WS → @sputnikzaychik/dsh-qq-bot`。放弃它的三个硬理由（均为实测）：
+
+| # | 缺口 | 后果 |
+|---|---|---|
+| 1 | **入站把音频丢了** | `record` 段被渲染成 `[语音]`，拿不到音频 URL → **STT 无法实现** |
+| 2 | **出站没有发送入口** | 适配器底层支持 `record`，但插件只暴露 text/image 工具、没有发送路由、不提供任何 Cordis 服务 |
+| 3 | 于是只能**自建第二条 WS** | 为了让语音能发出去，我们写了一个「只发不收」的辅助连接 + 一套权限节流逻辑——复杂度全来自前两条 |
+
+官方协议把这三条一次性解决：入站自带 `asr_refer_text`、出站原生 `sendVoice()`、传输本身就是一条出站 WebSocket。
+
+> 完整决策、证据与迁移阶段见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)。旧线路由代码冻结在 tag `napcat-final`。
+
+**能力上的净减**（要有心理准备）：
+
+| 能力 | 现状 |
+|---|---|
+| 群主动消息 | QQ 官方对「主动推送」有平台侧限制；`proactiveDelivery.externalTurns` 只控「非 QQ 输入的回合」 |
+| 偷表情包 | 依赖 OneBot 的图像元数据（`sub_type`/`summary`），官方协议下**不可用** |
+| 群聊能力 | 可能需要在开放平台申请/提审，取决于机器人类型 |
+
+---
+
+## 6. 常见误解（每条都踩过）
+
+1. **「群里发消息它没反应 = 坏了」** —— 错。平台**只推 @ 的消息**，没 @ 就永远收不到。
+2. **「OpenID 就是 QQ 号」** —— 错。OpenID 是平台给的匿名 ID；拿不到就用**配对码**加白名单。
+3. **「会话 id 是 `qqbot-` 开头」** —— 错（那是旧 OneBot 通道）。官方插件铸的是 **`session-<uuid>`**，所以「这是不是 QQ 会话」只能靠 **`session.header.agentPreset === 'qq'`** 判断。
+4. **「装进 dependencies 就等于启用」** —— 错。还要在 `dsh.profile.bundles` 里登记、并在配置里挂载。
+5. **「改完配置立刻生效」** —— 不一定。preset/工具面在**建会话时**定型；已经在跑的会话要等重建。
+6. **「人格卡自动就生效了」** —— 错。旧 `dsh-qq-bot` 的 `persona.text` 机制已消失；现在人格要写进官方插件的 `groupPrompt` / `directPrompt`（**目前尚未迁移，是个已知缺口**）。
+7. **「工具面看工具数就行」** —— 不够。会话日志里的 `request/header` **只在 header 变化时追加**，可能沿用旧的一份；要判断收窄，看最新 header 里有没有 `terminal_open`/`bash`/`subagent`。
+
+---
+
+## 7. 目录与文件索引
 
 | 东西 | 路径 | 说明 |
 |---|---|---|
-| profile 配置 | `/data/dsh/profiles/web/cordis.patch.yml` | **最重要**。QQ 的全部开关、人设卡、准入、连的地址都在这里 |
-| profile 依赖清单 | `/data/dsh/profiles/web/package.json` | 装了什么包、启用哪些包（`bundles`） |
-| QQ 工作区 | `/data/dsh/home/Documents/deepseek-harness/QQ_msg` | 机器人干活的地方，含图片缓存与独立记忆库 |
-| 会话日志 | `/data/dsh/sessions/--data-dsh-home-Documents-deepseek-harness-QQ_msg--/` | 每个聊天一个目录，排查问题看这里 |
-| 插件源码 + 文档仓库 | `/data/dsh/home/QQBotV2/dsh-qq-instruction` | `dsh-qq-whale` 源码、人格卡、ADR 都在里面 |
-| 旧数据归档 | `/data/dsh/home/QQBot/archive` | 老方案备份的 tar，出大事可以回滚 |
+| **用户配置层（最重要）** | `/data/dsh/profiles/web/cordis.patch.yml`（600） | 官方插件的 `- id: im-qqbot`（appId/appSecret/preset/cwd/requireMention）、whale 等都在这里 |
+| profile 清单 | `/data/dsh/profiles/web/package.json` | `dependencies` + `dsh.profile.bundles` |
+| **QQ 工作区** | `/data/dsh/home/Documents/deepseek-harness/QQ_msg` | agent 干活的地方；含独立记忆库 `.dsh-meow/` |
+| 会话日志 | `/data/dsh/sessions/--data-dsh-home-Documents-deepseek-harness-QQ_msg--/` | 每个会话一个目录（`session-<uuid>/session.v4.jsonl.zstd`） |
+| 工作区注册表 | `/data/dsh/storages/workspace.json` | `tables.workspaces[<id>].sessionIds`；**官方插件不写这里**，所以新会话会掉「未分组」 |
+| 仓库（源码 + 文档） | `/data/dsh/home/QQBotV2/dsh-qq-instruction` | `packages/`、`docs/`、`scripts/`、`persona/` |
+| 旧方案归档 | tag `napcat-final`（仓库内） | 需要回退时的完整快照 |
 
-看日志的小技巧：会话日志是压缩的（`.zstd`），要用一段小脚本解压才能读文本；直接 `cat` 看到的是乱码。
+**看日志技巧**：会话日志是 zstd 压缩的，`cat` 是乱码。用 Node 解：
 
----
-
-## 6. 进程边界：谁在谁里面
-
-```
-宿主机 / 容器
-├── 1Panel 入口脚本
-│    ├── dsh web（主进程，:3080）        ← DSH 本体、插件、会话都在这个进程里
-│    │    └── adapter 子进程            ← qq-bot 派出来专门连 NapCat 的
-│    └── caddy（反向代理，对外提供 HTTPS）
-└── NapCat（在别的机器/服务上，不在这里）
+```bash
+node -e "const z=require('node:zlib'),f=require('fs');process.stdout.write(z.zstdDecompressSync(f.readFileSync(process.argv[1])).toString())" <文件>
 ```
 
-两点实用含义：
+---
 
-1. **adapter 是子进程**，所以它挂了主进程还在，可以在设置页重连；但**主进程挂了**（比如容器重启）就全停。
-2. **改配置后不一定立即生效**：插件可以热重载，但涉及「会话怎么建」的改动，往往要等**新会话**才生效。
+## 8. 进程边界
+
+```
+1Panel 容器
+├── docker-entrypoint.sh
+│    ├── dsh web（主进程，:3080）   ← DSH 本体、插件、会话、QQ 连接都在这个进程里
+│    └── caddy（反代，对外 HTTPS）
+└── （没有 NapCat、没有 adapter 子进程）
+```
+
+三点实用含义：
+
+1. **QQ 连接在主进程里**：主进程挂了就全停（容器重启即可）。
+2. **不需要公网 IP**：连接方向是「我们连出去」。
+3. **`/tmp` 会随容器重启清空**：要留的东西写 `/data/dsh/home` 下面。
 
 ---
 
-## 7. 常见误解清单
+## 9. 出问题时按这个顺序查
 
-1. **「preset 就等于权限限制」** —— 错。preset 只决定挂哪些插件；真正拦工具要靠 `tools.guard()` / `tools.restrict()`（在 `dsh-qq-whale` 的 `agent-guard.js` 里，与 preset 无关）。
-2. **「装进 dependencies 就等于启用了」** —— 错。装包只让它出现在磁盘上；还要在 `dsh.profile.bundles` 里登记、并在配置里挂载，才算真正跑起来。
-3. **「改完配置一定立即生效」** —— 错。配置改完可能只对**新会话**生效；已经在聊的那条会话，还是旧的能力与人设。
-4. **「会话可以随便换 preset」** —— 错。preset 在会话创建时就定了；换 preset 要新建会话，硬改配置却不清会话，可能出现「配了 A 却在跑 B」。
-5. **「群里不回复就是坏了」** —— 未必。群聊默认要求 **@** 才理；没 @ 它就该沉默，这是准入策略，不是故障。
-6. **「人格卡越长越浪费钱」** —— 恰恰相反。人设卡只在第一轮发一次，是「一次性开销」；每轮都发送的是短的那个风格锚点。
-7. **「重启能解决一切」** —— 有时能（比如进程状态坏了），但也会清空临时文件（`/tmp` 下的东西会没）。重启前把要紧的文件放到 `/data/dsh/home` 下面。
+1. **平台有没有投递**：群里是否 @ 了？私聊是否已发起过对话？QQ 开放平台控制台有没有事件记录？
+2. **连接是否活着**：`/proc/<pid>/net/tcp` 里有没有到 `api.sgroup.qq.com`（43.159.235.46 / 43.128.17.194）的 ESTABLISHED —— 详见 [`OPERATIONS.md` §5.8](./OPERATIONS.md)
+3. **入站到没到 DSH**：`QQ_msg` 工作区下有没有新的 `session-*` 目录？有目录没回合 = 卡在建 agent。
+4. **工具面对不对**：最新 `request/header` 里有没有 `terminal_open`/`bash`/`subagent`（有=没收窄）。
+5. **人格对不对**：系统提示里有没有「你是群里的聊天搭子」；有没有大肥鱼人设卡（**目前没有**，待迁移）。
 
----
-
-## 8. 出问题时的排查顺序（照着走）
-
-1. **先看连接**：调用 `qqbot` 工具查 status，`connected` 是 `true` 吗？adapter 的 pid 在吗？
-2. **再看准入**：这条消息来自哪个群/哪个私聊？在 `allow` 名单里吗？群聊是不是忘了 @？
-3. **再看会话**：`/data/dsh/sessions/--data-dsh-home-Documents-deepseek-harness-QQ_msg--/` 下有没有新目录？有目录但没回合，说明卡在建 agent。
-4. **再看配置**：`/data/dsh/profiles/web/cordis.patch.yml` 里 `agentPresetCustom` 填的 id，在组合里真的存在吗？
-5. **最后看插件**：`dsh-qq-whale` 在不在、版本对不对、依赖有没有被误删。它的职责只有一个：注册 `preset-qq`。
-
-一个小提醒：**别在运行中的会话里杀掉主进程**。容器入口脚本会跟着退出，整个容器就停了——要重启请在面板里操作。
+> 别在运行中的会话里 kill 主进程：容器会跟着停。要重启请在 1Panel 面板操作。

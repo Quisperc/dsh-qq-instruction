@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-voice",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "给 QQBot 加语音回复：qq_voice 工具把文字合成语音，走自己的只发不收 OneBot 连接发出 record 段。",
   "icon": "icon.svg",
   "author": "civer",
@@ -13,7 +13,6 @@
     ".": "./lib/index.js",
     "./package.json": "./package.json",
     "./tts": "./lib/tts.js",
-    "./sender": "./lib/sender.js",
     "./guard": "./lib/guard.js",
     "./client": {
       "default": "./lib/client/settings.js"

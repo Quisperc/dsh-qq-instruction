@@ -1,6 +1,11 @@
 # preset-qq 契约（事实源）
 
 <!-- data-doc-status -->
+> ⚠️ **部分过期（2026-12-01）**：preset `qq` 仍在用，但其中「用 `read_image` 看原图」这类针对旧插件的行已不适用；工具白名单也已从 25 项改为 **15 项**（官方协议）。
+> 现行见 [工具面](../03-reference/tool-surface.md)。
+
+
+<!-- data-doc-status -->
 > 📌 **2026-11-14 更新**：`persona.prefix` 已改为两行（风格锚点 + 「收到图片用 `read_image` 看原图」）。
 > 另注意：**工具收窄不靠 preset 行**——preset 只决定挂哪些插件，收窄由 `dsh-qq-whale` 的 guard/restrict 负责，见 [`tool-surface.md`](./tool-surface.md)。
 

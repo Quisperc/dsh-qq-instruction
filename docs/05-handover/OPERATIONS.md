@@ -1,8 +1,9 @@
 # 运维手册（OPERATIONS）
 
-> 适用环境：DSH `0.2.2-rc.3` · profile `web` · `@sputnikzaychik/dsh-qq-bot 0.14.0` + `dsh-qq-whale 0.14.0` + `dsh-qq-vault 0.5.0`
-> 最后核对：2026-11-14 · 每条结论都可用文中命令复验
+> 适用环境：DSH `0.2.2-rc.5` · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.14.x` + `dsh-qq-vault 0.6.1`
+> 最后核对：**2026-12-01**（NapCat/OneBot 已停用；迁移决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)，旧方案冻结在 tag `napcat-final`）· 每条结论都可用文中命令复验
 > 读者：下一个接手这台机器的 Agent / 运维同学。**先读完第 1 节再动手。**
+> 架构与数据流看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)，本文只管「怎么操作、怎么排障」。
 
 ---
 
@@ -10,7 +11,7 @@
 
 | 事实 | 值 | 怎么验 |
 |---|---|---|
-| DSH 版本 | `0.2.2-rc.3` | `dsh --version` |
+| DSH 版本 | `0.2.2-rc.5` | `dsh --version` |
 | DSH_HOME | `/data/dsh` | 环境变量 / entrypoint |
 | profile 目录 | `/data/dsh/profiles/web` | `ls /data/dsh/profiles` |
 | 用户配置层 | `/data/dsh/profiles/web/cordis.patch.yml`（权限 600） | `ls -l` |
@@ -22,7 +23,10 @@
 | `/tmp` | **容器重启会清空** | 往 `/data/dsh/home` 写持久文件 |
 | `python3` | **不存在（只有 node）** | `which python3` → 空 |
 | Node | `v24.22.0` | `node -v` |
-| QQ 上游 | NapCat 正向 WS `wss://qapi.civer.cn`，selfId `2174357664` | `qqbot` 工具 action=status |
+| QQ 通道 | 官方插件 `@tencent-connect/dsh-qqbot 0.5.5`（peer：`@tencent-connect/qqbot-connector 1.2.0`） | `dsh --profile web --dump-config \| grep -A6 "id: im-qqbot"` |
+| QQ 上游 | **QQ 开放平台** `api.sgroup.qq.com`（出站 WebSocket，无需公网 IP） | 见 §5.8 的连接检查 |
+| 机器人身份 | `appId` + `appSecret`（q.qq.com「开发设置」，Secret 只显示一次） | profile 的 `- id: im-qqbot` 段 |
+| 会话 id 形态 | `session-<uuid>`（**没有** `qqbot-` 前缀） | `ls /data/dsh/sessions/…QQ_msg--/` |
 | QQ 工作区 | `/data/dsh/home/Documents/deepseek-harness/QQ_msg` | `ls` |
 | 会话日志 | `/data/dsh/sessions/--data-dsh-home-Documents-deepseek-harness-QQ_msg--/` | `ls -t` |
 | 文档真源 | `github.com/Quisperc/dsh-qq-instruction`（公开，clone 无需令牌） | — |
@@ -154,18 +158,21 @@ console.log("tools:",n.size);console.log([...n].sort().join(" "));' <会话目�
 
 | 先查什么 | 命令 / 位置 | 处理 |
 |---|---|---|
-| 连接 | `qqbot(action=status)` → `connected` | `false` 见 5.6 |
-| 有没有收到消息 | 同上 `stats.inbound` 是否增长 | 不增长 = 上游没上报，查 NapCat 事件上报开关 |
-| 准入是否拦掉 | `policy.groups.allow` 是否含该群、`requireAt` 是否为 true | 群里必须 @；私聊看 `private.allow` |
-| 会话是否建起来了 | `conversations` 数组 | 空 = 没建会话，看 5.2 |
-| 适配器 | `adapter.pid`、`restarts` | 反复重启看启动日志 |
+| **平台有没有投递** | 群里是否 **@ 了机器人**；私聊是否已与机器人发起过对话；QQ 开放平台控制台有没有事件记录 | 平台不推 = DSH 里什么都不会发生。`requireMention:false` 只是「收到后不过滤」，**不能让平台多推** |
+| 连接 | §5.8 的 `/proc/<pid>/net/tcp` 检查 | 没有到 `api.sgroup.qq.com` 的 ESTABLISHED = 没连上 |
+| 入站到没到 DSH | `ls -t /data/dsh/sessions/…QQ_msg--/` 有没有**新的 `session-*` 目录** | 没有新目录 = 事件没进来 |
+| 会话卡住 | 有目录但 `turn/start` 之后没有 `turn/end` | 看 §5.2 |
+| 准入是否拦掉 | `access.c2cMode` / `access.groupMode`（`open`/`allowlist`/`disabled`）、白名单里的 **OpenID** | OpenID ≠ QQ 号；拿不到就用**配对码**加 |
 
 ### 5.2 回「内部错误（无法创建对话会话）」
 
-**最常见原因：`agentPresetCustom` 指向了一个不存在的 preset。**
+**最常见原因：指向了一个不存在的 preset。** 两处来源都要看：
+
+- 官方协议：`- id: im-qqbot` 的 `config.preset`（当前 `qq`）
+- 老机制：`agentPresetCustom`（历史值，官方协议下不再必需）
 
 ```bash
-grep -n "agentPresetCustom" /data/dsh/profiles/web/cordis.patch.yml
+grep -n "agentPresetCustom\|preset:" /data/dsh/profiles/web/cordis.patch.yml
 cd /tmp && dsh --profile web --dump-config | grep -n "^- id: preset-"   # 看该 id 是否存在
 ```
 
@@ -198,18 +205,99 @@ cd /tmp && dsh --profile web --dump-config | grep -n "^- id: preset-"   # 看该
 | 最近装/改的插件是否声明了 `dsh.client` + `exports["./client"]` | 声明了就必须**真有那个文件**；缺文件 → `ClientPackageCompositionError` → 客户端 compose 失败 → 白屏 |
 | 回滚 | 把该 bundle `set_bundle` 关掉，或把 `exports["./client"]` 指回一个确定存在的文件 |
 
-### 5.6 `connected: false`
+### 5.6 连不上 QQ 平台
 
 | 检查 | 处理 |
 |---|---|
-| `onebot.wsUrl` 是否正确、`accessToken` 是否过期 | 改 profile patch → `set_bundle` 关→开 |
-| NapCat 侧是否在线、是否限制来源 IP | 去 NapCat 面板看 |
-| `adapter.pid` 是否在、`restarts` 是否暴涨 | 暴涨通常是 token/URL 错，不要反复重启容器 |
+| **凭证形状** | `appSecret` 应该是 32 位左右随机串。**常见事故：把安装命令 `@tencent-connect/dsh-qqbot@latest` 粘进了密钥字段** |
+| 到平台的 TCP 连接 | 见 §5.8；连不上先怀疑密钥/机器人被停用 |
+| `appId` 与 Secret 是否同一应用 | q.qq.com 里核对；Secret 重置后旧值立即失效 |
+| 改完配置是否生效 | 改 profile patch → `set_bundle` 关→开（官方插件 bundle 名 `@tencent-connect/dsh-qqbot`） |
 
 ### 5.7 `agent-preset/not-found`
 
-含义：`agentPresetCustom`（或 `agentPreset`）指向的 preset id 不在 registry 里。
+含义：`agentPresetCustom`（或会话头里的 `agentPreset`）指向的 preset id 不在 registry 里。
 处理同 5.2：清空或改成存在的 id；随后 `set_bundle` 关→开，并**用新会话**验证。
+
+> 官方协议下 QQ Bot 的 preset 由 `- id: im-qqbot` 的 `config.preset` 指定（当前 `qq`），**不再依赖 `agentPresetCustom`**。两处都在时以插件配置为准。
+
+---
+
+### 5.8 官方协议排障清单（2026-12-01 起）
+
+#### ① 确认「连上了没」
+
+```bash
+# 找到 dsh 主进程
+P=$(ls /proc | grep -E '^[0-9]+$' | while read p; do
+      c=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+      case "$c" in *"@deepseek-ai/dsh web"*|*"dsh web"*) echo $p; break;; esac
+    done)
+
+# 看它到外网的 ESTABLISHED 连接（443），把对端 IP 反查域名
+node -e "
+const fs=require('fs');const pid='$P';
+const h=h=>h.match(/../g).reverse().map(x=>parseInt(x,16)).join('.');
+for(const l of fs.readFileSync('/proc/'+pid+'/net/tcp','utf8').split('\n').slice(1)){
+  const c=l.trim().split(/\s+/); if(c.length<4||c[3]!=='01') continue;
+  const [a,p]=c[2].split(':'); if(parseInt(p,16)!==443) continue;
+  const ip=h(a);
+  if(/^(43\.|129\.226)/.test(ip)) console.log('QQ API →', ip);
+}"
+```
+
+| 看到什么 | 含义 |
+|---|---|
+| `43.159.235.46` 或 `43.128.17.194` | ✅ 连上了（`api.sgroup.qq.com` 的两个解析地址） |
+| 什么都没打印 | ❌ 没连上 → 查 §5.6 凭证 |
+| 时有时无 | 连接抖动 → 查凭证是否被重置、机器人是否被停用 |
+
+> 采样两次（间隔十几秒）能区分「稳定连接」与「反复重连」。
+
+#### ② 确认「入站到没到」
+
+```bash
+ls -lt /data/dsh/sessions/--data-dsh-home-Documents-deepseek-harness-QQ_msg--/ | head -5
+```
+
+- 出现**新的 `session-<uuid>` 目录** = 消息进来了（且说明会话被创建）
+- 有目录但日志里 `turn/start` 后没有 `turn/end` = 卡在 agent 创建/模型调用
+- 没有任何新目录 = 平台没投递（见 ①，以及「群里必须 @」）
+
+#### ③ 确认「工具面收窄了没」
+
+解压会话日志，看**最新一份** `request/header` 里的 `tools`：
+
+```bash
+node -e "
+const z=require('node:zlib'),fs=require('fs');
+const t=z.zstdDecompressSync(fs.readFileSync(process.argv[1])).toString();
+let last=null;
+for(const l of t.split('\n')){ if(!l.trim())continue; const j=JSON.parse(l);
+  if(j.type==='request/header') last=(j.data.header.tools||[]).map(x=>x.name); }
+console.log('工具数', last?last.length:'无');
+console.log('含 terminal_open:', last?.includes('terminal_open'),
+            '含 bash:', last?.includes('bash'),
+            '含 subagent:', last?.includes('subagent'));
+" <session.v4.jsonl.zstd>
+```
+
+判据：**出现 `terminal_open` / `bash` / `subagent` = 没收窄**（期望 15 项，见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md)）。
+
+> ⚠️ **本事件只在 header 变化时追加**（`reason: initial/resume/change/series`），不是每轮都写。所以：改完配置要**再发一条消息**才会出现新 header；只看得到一份旧的是正常的。
+
+#### ④ 确认「model 路由对不对」
+
+会话日志里搜 `model/selection`（这才是实际路由）；`request/header` 的 `header.config.provider` 可能只是默认值（例如 `memory-agent`）。
+
+#### ⑤ 为什么群里收不到
+
+| 原因 | 说明 |
+|---|---|
+| 没 @ 机器人 | **平台只推 @ 消息**；除非在开放平台申请「全量群消息」 |
+| 机器人没进该群 | 沙箱群要在开放平台配置，正式群要提审 |
+| 群能力未开通 | 取决于机器人类型（频道机器人不收群消息） |
+| 白名单模式 | `access.groupMode=allowlist` 且该群 OpenID 不在名单里 |
 
 ---
 
@@ -244,14 +332,18 @@ cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?      # 改之前
 
 两项都为「干净 / 0」再动手；否则先处理基线，别在脏状态下叠加改动。
 
-## 7. 已知平台限制（2026-11-14 真机确认）
+## 7. 已知平台限制（2026-12-01 真机确认）
 
 | 限制 | 证据 | 正确做法 |
 |---|---|---|
+| **群里只推 @ 机器人的消息**（`requireMention:false` 只是不过滤） | 官方协议行为；未 @ 时 DSH 侧无任何新会话 | 想要全量群消息需向平台申请；否则调试/使用都必须 @ |
+| **C2C 私聊只对「已与机器人发起过对话」的用户推送** | 同上 | 先让用户主动发一句；或走配对码流程 |
+| **访问控制按 OpenID，不是 QQ 号** | 官方插件 `access.*` 配置 | 拿不到 OpenID 就用**配对码**加入白名单 |
+| 群主动消息受平台限制 | `proactiveDelivery.externalTurns` 只控「非 QQ 输入」的回合 | 不要指望用主动推送做定时播报 |
 | DSH webserver **只放行 GET/HEAD**，其它方法在路由匹配前直接返回 405 | `dsh-host-webserver/lib/index.js:428,600` | 插件路由一律设计成 GET + query；需要 POST body 的需求（上传）要么换途径，要么放弃 |
 | `apply` 里用到的服务必须在 `inject` 声明，否则 apply 早于服务就绪，`ctx.get()` 拿到 undefined | vault v0.1.0 的 404/405 事故：`inject = []` → 一条路由都没注册 | 声明 `inject: ['webServer']` 等；拿不到时日志必须写明「路由未注册」而不是「已挂载」 |
 | 插件配置表单**不会**因为导出 `Config` 就自动出现 | whale 的配置运行时 `status: schema`，但设置页曾一度看不到 | 必须写 client 半，注入 slot `plugins.bundle.config`（`key` = 包名），内部用 `ctx.configForms.get(entryId)` 读写 |
-| 单测全绿 ≠ 真机可用 | 上述两个 bug 单测都过了 | 改完跑 `node scripts/verify-live.mjs`（15 项真机断言，只读、不发消息） |
+| 单测全绿 ≠ 真机可用 | 历史上两个 bug 单测都过了 | 改完跑 `node scripts/verify-live.mjs`（15 项真机断言，只读、不发消息） |
 
 ## 8. 紧急静音 / 成本 / 指令速查
 
@@ -261,10 +353,11 @@ cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?      # 改之前
 
 | 顺序 | 手段 | 说明 |
 |---|---|---|
-| 1 | 把群从 `group.allow` 移除 | 最干净：它不再处理该群任何消息 |
-| 2 | 关掉主动发言 | 2026-11-14 起**已真开**（`enabled=true` + `dryRun=false`）。要停就把 `enabled` 改 false；只想观察就改回 `dryRun: true`（注意：那样每轮仍会调模型，白烧 token） |
-| 3 | 停止驱动 | 停容器（面板）或断开 NapCat；**注意同一 QQ 号不能同时挂两个 WS 客户端** |
-| 4 | `/静音` 类群管理指令 | **当前不可用**：`admin.enabled=false`，插件对该分组的查询与动作一律拒绝（`lib/tools/index.js:441`）。要用先开 admin |
+| 1 | 把群/人移出白名单 | 最干净：`access.groupMode` / `access.c2cMode` 改 `allowlist` 并清空名单，或直接改 `disabled` |
+| 2 | 关掉入站 | `access.c2cMode=disabled` + `access.groupMode=disabled`：任何消息都不进 DSH |
+| 3 | 停插件 | 插件管理面板把 `@tencent-connect/dsh-qqbot` 关掉（连接断开，平台侧消息不再投递） |
+| 4 | 停止驱动 | 停容器（面板）。**不要**在会话里 kill 主进程 |
+| 5 | 群管理指令 | QQ 官方协议下机器人自带的斜杠命令（如 `/bot-status`）用于查状态，不是群管工具 |
 
 事后复盘看 `qqbot status` 的 `stats`：`errors` / `guestBlocked` / `flowBlocked` 异常升高说明闸门在拦东西。
 
@@ -273,95 +366,84 @@ cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?      # 改之前
 | 杠杆 | 现状与做法 |
 |---|---|
 | 模型 | 走 `leaflow/deepseek-v4.1-flash-1017`；要换在 `llm-pi-ai` 的 providers 里加模型再切 |
-| 识图 | qq-bot **0.14.0 原生附件**：`vision.provider`/`vision.model` 都留空 → 图片作为附件随消息进会话，会话模型直接看，**不再多调一次视觉模型**，也不需要 `read_image` 绕路 |
-| 主动发言 | 2026-11-14 起真开（`dryRun=false`），闸门：60 分钟判断一次、每小时≤2、每日≤8、23:00-08:00 静默、间隔≥15 分钟、≥6 条新消息才判断、`eventGuard` 开、120 字上限 |
-| 频率闸 | `maxPerHour: 2` / `maxPerDay: 8` / `minGapMinutes: 15`（`proactive` 分组） |
+| 入站媒体 | 官方插件 `media.enabled`（默认开，上限 `media.maxMB=200`）；不需要可关掉以省流量 |
+| 视觉理解 | `qqbot_describe_image` 按需调用；`vision.maxBytes` / `vision.maxTokens`（默认 1024）控制单次成本 |
+| 主动推送 | `proactiveDelivery.externalTurns`（默认 `c2c`）：只影响「非 QQ 输入的回合」，入站回合永远被动回复 |
+| 语音 | 官方自带：出站按字数计费（`sendVoice`），入站转文本由平台完成、不额外计费我们的 token |
 | 预算闸 | 给 API Key 设月度上限（服务商控制台），这是唯一硬上限 |
-| TTS | **已实现**（插件 `dsh-qq-voice`，非 qq-bot 自带）：按字数计费，插件自身限每小时 6 条 |
-| STT | 未实现（qq-bot 入站丢 record，见 ADR-013），不产生成本 |
 
-### 8.3 常用指令（群里直接发）
+### 8.3 常用指令（在 QQ 里直接发）
 
-| 指令 | 作用 | 前提 |
-|---|---|---|
-| `/help` | 指令表 | `commandPrefix`（默认 `/`） |
-| `/whoami` | 身份与权限来源 | 无 |
-| `/perms [@某人]` | 权限来源 | 无 |
-| `/grant @某人 权限 [分钟\|forever]` | 临时/永久授权 | 拥有者 |
-| `/mute` `/unmute` `/kick` `/recall` `/banall` | 群管理 | **`admin.enabled=true` 且 `dryRun=false`**；当前两者都不满足，故全部拒绝 |
+官方插件自带斜杠命令（`scope: all`，群聊私聊都能用）：
 
-## 9. 能力线现状与下一步（2026-11-14 盘点）
-
-| 能力 | 状态 | 落地还要什么 |
-|---|---|---|
-| 收发/分段/引用、人格、准入、记忆 | ✅ 可用 | — |
-| 联网（`qq_websearch` / `qq_webfetch` / `web_search` / `web_fetch`） | ✅ 可用 | — |
-| 群历史、图片反搜 | ✅ 可用 | — |
-| **识图** | ✅ 可用（qq-bot 0.14.0 原生附件；两项留空即走这条路） | 若把 `vision.provider/model` 任填一项，会退回「先描述再并入」，反而多一次调用 |
-| **生图** | ✅ 已打通（2026-11-14 深夜） | 火山方舟 Seedream 4.0。参数：`baseUrl=https://ark.cn-beijing.volces.com/api/v3`、`model=doubao-seedream-4-0-20260415`、`size=1024x1024`、`enabled=true`，key 存在 `imageGen.apiKey`（600 权限 profile，已 gitignore） |
-| **TTS（语音回复）** | ✅ 发送链路已实测（2026-11-15） | 独立插件 `dsh-qq-voice`：自己连一条**只发不收**的 WS，发 `record` 段。实测 `WAV` 直发可用（**不需要 silk/ffmpeg**）。默认关闭，需 TTS key。型号/端点见 §11.5 |
-| **STT（听语音）** | ⛔ 卡在 qq-bot | 官方 `speech-to-text` + SenseVoice 服务已在本机可用，但 qq-bot 把入站 `record` 丢成 `[语音]`、拿不到音频 URL。要么上游改约 10 行，要么 NapCat 侧做 |
-
-> **语音插件三条要点**：① 它**不经过 qq-bot**（qq-bot 出站不支持 record，也不提供服务）；② 第二条 WS **只发不收**，绝不响应事件，所以不会双回复；③ 权限（owner 判定 + 群白名单 + 每小时 6 条节流）都在插件自身，解析不到发言人身份就**保守拒绝**。
-
-**生图要点（换厂商/换模型时看这里）**
-
-| 项 | 事实 |
+| 指令 | 作用 |
 |---|---|
-| 端点形状 | 插件写死 `POST <baseUrl>/images/generations`（`lib/tools/imagegen.js:17`） |
-| **DashScope 不可用** | 它的 compatible-mode **没有这个路径，实测 404**——不是缺 key，是端点根本没有 |
-| 模型 ID 必须准确 | 本账号可用的是 `doubao-seedream-4-0-20260415`；`doubao-seedream-4-0-250828` 在这里是 404 |
-| 查可用模型 | `GET https://ark.cn-beijing.volces.com/api/v3/models`（带 Bearer），筛 `api_supported['images/generations']` |
-| 返回格式 | 同步 200，`data[0].url` + `size`；图是 JPEG，但发送走 `base64://`，**扩展名不影响** |
-| 权限 | `qq_draw` **硬编码仅拥有者可用**（`lib/tools/index.js:1019`），群友让它画会被拒 |
-| 耗时 | 单张 7–12 秒；`timeoutMs` 180 秒足够，失败会自动重试 |
-| **TTS** | ❌ 未实现 | 需新写工具（100–200 行）+ 出站 record 段 + 音频需公网可访问 URL（NapCat 在远端读不到本地文件） |
-| **STT** | ❌ 未实现 | 需 `get_record` 取音频 → VAD → ASR → 注入；工作量大于 TTS |
-| 表情包 | ✅ 2026-11-14 开启 `sticker.enabled` + `sticker.collect`（存与偷）；`qq_sticker` / `qq_voice` 已进 whale 白名单（25 项） |
-| 上下文深度 | ✅ `history.scopeMessages` 5 → 15 |
-| 主动发言 | ✅ 已真开 |
-| 气泡拆分 | ✅ 默认开（≤80 字/段、最多 3 段）；2026-11-14 调成 0.6–2.2 秒间隔（原默认 0–5 秒，第二句可能隔 5 秒才来） | 想静音：`enabled: false`；想只观察：把 `dryRun` 改回 true（会持续烧 token） |
-| 群管理 | ❌ 整体关 | `admin.enabled=false` |
+| `/bot-status` | 查看当前会话状态（会话 id 前 8 位、模型、preset、消息数、最后活动） |
+| `/bot-help` | 列出可用命令 |
+| `/bot-model` | 切换/查看当前模型路由 |
+| `/bot-preset` | 切换/查看该 peer 的 agent preset |
+| `/bot-auth` | 查看/管理访问控制 |
 
-**建议顺序**：生图已打通 → 下一步 TTS（先趟音频托管）→ 最后 STT。
+> 命令的鉴权沿用各自的访问规则；群管理类动作（禁言/踢人）**不在**能力范围内。
+
+## 9. 能力线现状（2026-12-01，官方协议）
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| 收发文字 / 分段 / 引用 | ✅ 可用 | 官方插件自带；群聊需 @ |
+| 人格（人设卡） | ⚠️ **未迁移** | 系统提示只有 preset 那句「你是群里的聊天搭子」；**大肥鱼人设卡（约 4.5k 字）尚未注入**，待写进 `groupPrompt`/`directPrompt` |
+| 准入 / 白名单 | ✅ 可用（用 OpenID + 配对码） | `access.c2cMode` / `access.groupMode` |
+| 记忆 | ✅ 可用 | `QQ_msg/.dsh-meow/memory.db`，群聊私聊共用 |
+| **识图（收图）** | ✅ 可用 | 插件下载后交会话；细看用 `qqbot_describe_image` |
+| **生图** | ⛔ 随旧插件移除 | 依赖 qq-bot 的 `imageGen`（方舟 Seedream）。官方协议下没有等价工具，需要就另写 |
+| **语音（发）** | ✅ 可用 | 生成音频文件（`.wav` 等）→ `qqbot_send_file` → 插件 `sendVoice()`。不需要第二条 WS、不需要 silk |
+| **语音（收）** | ✅ 可用（平台自带 ASR） | 插件读 `asr_refer_text`，模型看到 `[Voice message] <文本>` |
+| 文件发送 | ✅ 可用 | `qqbot_send_file`（路径白名单） |
+| 表情包（存/偷） | ⛔ 不可用 | 依赖 OneBot 的图像元数据（`sub_type`/`summary`） |
+| 主动发言 | ⚠️ 受限 | 只能控「非 QQ 输入的回合」（`proactiveDelivery.externalTurns`）；平台对群主动消息有限制 |
+| 群管理（禁言/踢人） | ⛔ 无 | 官方协议不提供 |
+| 工具面收窄 | ✅ 15 项 | 见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md) |
+
+> 与旧线（NapCat）的差异清单见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) 的「后果」一节。
+
 
 ## 10. 依赖与可卸载性
 
 ### 10.1 依赖方向
 
 ```
-dsh-qq-bot ──(字符串耦合)──> preset id "qq"      # agentPresetCustom 非空即覆盖 agentPreset
+@tencent-connect/dsh-qqbot ──> config.preset = "qq"（字符串耦合）
 dsh-qq-whale ──insert──> [dsh-qq-whale, preset-qq]
 preset-qq ──> 官方包：persona / agent-instructions / time-context / tool-fs /
               compaction-basic / command-compact / tool-result-pruner /
               tool-ask-user / tool-todo / plugin-manager(tools) / plugin-market(tools)
 dsh-qq-vault ──> 独立（读写 profile 配置、记忆库；不依赖 whale）
+meow-memory  ──> 独立（工作区记忆库）
 ```
 
 ### 10.2 卸载矩阵
 
 | 组件 | 挂载 | 卸载影响 | 残留 | 风险 |
 |---|---|---|---|---|
-| `dsh-qq-bot` | ✅ active | QQ 全停：`qq_*` 工具、设置页、`QQ_msg` 写入都没了 | deps、node_modules、patch 整段（含 token/人设）、`QQ_msg` 会话 | 中 |
-| `dsh-qq-whale` | ✅ active | **preset-qq 一起消失** → `agentPresetCustom='qq'` 解析失败 → 每条消息回「内部错误」，宿主不报错；工具收窄也一并失效 | deps、软链、若干 `.bak` | **高（静默）**，顺序见 [whale README §五](../../packages/dsh-qq-whale/README.md) |
-| `preset-qq` | ✅ active | 无法单独卸，随 whale | — | 同 whale |
-| `dsh-qq-vault` | ✅ active | 只是少一个设置页入口，主链路不受影响 | deps、软链、上传临时包 | 低 |
+| `@tencent-connect/dsh-qqbot` | ✅ active | **QQ 全停**：收不到也发不出，`qqbot_send_file` 消失 | deps、`- id: im-qqbot` 配置段（含 appSecret）、`QQ_msg` 会话 | 中 |
+| `dsh-qq-whale` | ✅ active | **preset `qq` 一起消失** → `im-qqbot` 的 `preset: qq` 解析失败 → 每条消息报「内部错误」；工具收窄一并失效（恢复全量工具面） | deps、软链 | **高（静默）**，顺序见下 |
+| `dsh-qq-vault` | ✅ active | 只是少一个设置页入口，主链路不受影响 | deps、软链 | 低 |
+| `dsh-qq-voice` | ⛔ 已禁用 | 无影响（已被官方 `sendVoice` 取代） | deps、软链、profile 里的 `- id: dsh-qq-voice` 段 | 低 |
+| `@sputnikzaychik/dsh-qq-bot` | ⛔ 已禁用 | 无影响（NapCat 通道已废） | deps、`- id: dsh-qq-bot` 段（含 NapCat token）、旧 `qqbot-*` 会话 | 低 |
 
-**正确卸载顺序（whale）**：先把 `agentPresetCustom` 改空（回落 standard）→ 确认 QQ 能回话 → 再卸 whale。
+**正确卸载顺序（whale）**：先把 `im-qqbot` 的 `preset` 改成 `standard`（或删掉该行）→ 确认 QQ 能回话 → 再卸 whale。
+反过来做，每条 QQ 消息都会回「内部错误」。
+
+**清理残留旧配置**（P4）：`cordis.patch.yml` 里 `dsh-qq-bot` / `dsh-qq-voice` 的段删掉后，`dump-config` 的
+`entry "dsh-qq-bot" not found` 警告才会消失（这条警告本身无害）。
 
 ### 10.3 升级耦合
 
 校验器只读 root `engines.dsh`，`dsh.compatibility` **不被读取**（`dsh-app-boot lib/index.js:1101-1155`）。
-`dsh-qq-bot` 的 `engines.dsh` 无上界 → 升到 0.3 不会被拦，但很可能坏（深用 `sessionController` / `tools.guard` / `settings.configure` / `webServer.register`）。
+官方插件 `@tencent-connect/dsh-qqbot` 的 `dsh.compatibility` 只标注了实测过 `0.2.0-rc.2`，本机是 `0.2.2-rc.5`——升级 DSH 前后都要跑一遍 §5.8。
 升级前：备份 `cordis.patch.yml`。
 
-**当前没有任何 node_modules 补丁。** 2026-11-14 曾给 `turn-runtime.js` 打过「模型不说话时不发占位提示」的补丁，
-用户明确否决了打补丁这种方式（「我不希望通过补丁去调整」），已完整还原（与上游 `diff` 一致），补丁脚本一并从仓库删除。
-
-> 空回复提示的现状：那句「（本轮没有产生文字回复：…）」是 `gateway/turn-runtime.js:505` 的**硬编码字面量**，
-> 插件没有任何配置项能关掉它（`settings-core-set.json` 里无相关键，npm 上最新版即 0.14.0）。
-> 实测 14 个回合的 `turn/end` 全是正常结束（只有 `kind`、无 `error`），所以它只在「模型真的一个字都不说」时才会出现。
-> 要彻底去掉只能走上游（提 issue / PR 加一个开关），不要在本机改 node_modules。
+**当前没有任何 node_modules 补丁。** 用户明确否决打补丁（「我不希望通过补丁去调整」），历史补丁已完整还原并从仓库删除。
 
 ---
 
@@ -432,7 +514,10 @@ node scripts/make-market-index.mjs --repo https://github.com/<owner>/<repo> --wr
 自托管索引只解决「自己/别人加索引就能装」，官方目录（DSH 自带市场源）需要另外提交。材料清单见
 [`market/README.md`](../../market/README.md) §5；其中「公开仓库」一项已满足。
 
-### 11.5 TTS 型号与端点（2026-11-15 真机实测）
+### 11.5 TTS 型号与端点（🕚 已过期：`dsh-qq-voice` 已退役）
+
+> **2026-12-01 起本条仅作历史资料。** 语音发送改由官方插件完成：生成音频文件（`.wav` 等）→ `qqbot_send_file` → 按扩展名调 `sendVoice()`。
+> 下面记录的是旧 `dsh-qq-voice`（自建第二条 WS 发 `record` 段）时期的 qwen TTS 选型结论，保留给将来「自己在 DSH 里合成语音」时参考。
 
 同一个 key、同一个账号，三种「qwen tts」行为完全不同——**400 `url error` 通常是端点与型号不匹配，不是 key 错**（key 错会先 401）：
 

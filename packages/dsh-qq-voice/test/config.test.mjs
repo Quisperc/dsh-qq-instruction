@@ -8,19 +8,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Config, DEFAULT_CONFIG, MODES, normalizeSeed, normalizeVoices, readConfig, resolveApiKey, resolveSeed, resolveVoice, SEED_LIMIT, toolsEnabled, resolveTone, RATE_RANGE, PITCH_RANGE, VOLUME_RANGE } from '../lib/config.js';
+import { Config, DEFAULT_CONFIG, normalizeSeed, normalizeVoices, readConfig, resolveApiKey, resolveSeed, resolveVoice, SEED_LIMIT, toolsEnabled, resolveTone, RATE_RANGE, PITCH_RANGE, VOLUME_RANGE } from '../lib/config.js';
 
 test('出厂默认值：默认关闭、manual、ownerOnly、每小时 6 条', () => {
   const cfg = readConfig({});
   assert.equal(cfg.enabled, false);
-  assert.equal(cfg.mode, 'manual');
+  assert.equal(cfg.outDir, DEFAULT_CONFIG.outDir);
+  assert.equal(cfg.keepFiles, 20);
   assert.equal(cfg.ownerOnly, true);
   assert.equal(cfg.maxPerHour, 6);
   assert.equal(cfg.cooldownSec, 10);
   assert.equal(cfg.maxChars, 300);
   assert.equal(cfg.format, 'wav');
-  assert.deepEqual(cfg.allowGroups, []);
-  assert.equal(cfg.wsUrl, DEFAULT_CONFIG.wsUrl);
+  assert.equal(cfg.ttsModel, DEFAULT_CONFIG.ttsModel);
 });
 
 test('全部字段标了 volatile（设置页改完要即时生效）', () => {
@@ -35,11 +35,12 @@ test('全部字段标了 volatile（设置页改完要即时生效）', () => {
   );
 });
 
-test('非法 mode 回落 manual（错字不该让插件装不上）', () => {
-  assert.equal(readConfig({ mode: 'disable' }).mode, 'manual');
-  assert.equal(readConfig({ mode: 42 }).mode, 'manual');
-  assert.equal(readConfig({ mode: 'off' }).mode, 'off');
-  for (const mode of MODES) assert.equal(readConfig({ mode }).mode, mode);
+test('outDir：空串回落默认；keepFiles 夹到非负整数', () => {
+  assert.equal(readConfig({ outDir: '   ' }).outDir, DEFAULT_CONFIG.outDir);
+  assert.equal(readConfig({ outDir: '/tmp/x' }).outDir, '/tmp/x');
+  assert.equal(readConfig({ keepFiles: -5 }).keepFiles, 0);
+  assert.equal(readConfig({ keepFiles: 12.9 }).keepFiles, 12);
+  assert.equal(readConfig({ keepFiles: 999999 }).keepFiles, 10000);
 });
 
 test('maxChars 下限 1、maxPerHour 允许 0（0 = 不限）', () => {
@@ -54,22 +55,24 @@ test('超范围数值被夹到边界而不是丢弃', () => {
   assert.equal(readConfig({ maxPerHour: 99999 }).maxPerHour, 1000);
   assert.equal(readConfig({ cooldownSec: -1 }).cooldownSec, 0);
   assert.equal(readConfig({ timeoutMs: 10 }).timeoutMs, 1000);
-  assert.equal(readConfig({ idleCloseMs: -1 }).idleCloseMs, 0);
+  assert.equal(readConfig({ keepFiles: -1 }).keepFiles, 0);
 });
 
-test('allowGroups：过滤空串与非字符串，非法整体回落空数组', () => {
-  assert.deepEqual(readConfig({ allowGroups: [' 123 ', '', 456, '789'] }).allowGroups, ['123', '789']);
-  assert.deepEqual(readConfig({ allowGroups: 'not-an-array' }).allowGroups, []);
+test('已删除的发送类字段不再出现在配置里（换协议后不该残留）', () => {
+  const cfg = readConfig({ wsUrl: 'wss://x', accessToken: 't', allowGroups: ['1'], profilePath: '/p', idleCloseMs: 5, mode: 'manual' });
+  for (const dead of ['wsUrl', 'accessToken', 'allowGroups', 'profilePath', 'idleCloseMs', 'mode']) {
+    assert.equal(dead in cfg, false, dead + ' 应已删除');
+  }
 });
 
 test('volatile 引用对象能被解引用（否则设置页改完不生效）', () => {
   const VOLATILE_WRITE = Symbol.for('cosmokit.volatile.write');
   const ref = {
     [VOLATILE_WRITE]: true,
-    get() { return 'off'; },
+    get() { return '/tmp/ref-out'; },
   };
   // 直接读 config.mode 会拿到引用对象；readConfig 必须先解引用
-  assert.equal(readConfig({ mode: ref }).mode, 'off');
+  assert.equal(readConfig({ outDir: ref }).outDir, '/tmp/ref-out');
 });
 
 test('resolveApiKey：显式字段优先，其次环境变量，都没有返回空串', () => {
@@ -79,11 +82,10 @@ test('resolveApiKey：显式字段优先，其次环境变量，都没有返回�
   assert.equal(resolveApiKey({ apiKey: '', apiKeyEnv: '' }, { '': 'nope' }), '');
 });
 
-test('toolsEnabled：enabled=false 或 mode=off 时不注册工具', () => {
+test('toolsEnabled：只看 enabled（不再有 mode）', () => {
   assert.equal(toolsEnabled(readConfig({ enabled: false })), false);
-  assert.equal(toolsEnabled(readConfig({ enabled: true, mode: 'off' })), false);
-  assert.equal(toolsEnabled(readConfig({ enabled: true, mode: 'manual' })), true);
-  assert.equal(toolsEnabled(readConfig({ enabled: true, mode: 'always' })), true);
+  assert.equal(toolsEnabled(readConfig({ enabled: true })), true);
+  assert.equal(toolsEnabled(readConfig({ enabled: 'yes' })), false);
 });
 
 // ---------------------------------------------------------------- 音色目录 / seed 策略

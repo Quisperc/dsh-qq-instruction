@@ -68,9 +68,9 @@ test('删掉的字段不存在：enabled / hideFromModel / presetId 都不再是
   assert.deepEqual(cfg, { mode: 'hide', allowTools: DEFAULT_ALLOW });
 });
 
-test('白名单与官方 QQ Bot 协议对齐：15 项，且刻意不含通用 web/终端/子代理工具', () => {
-  assert.equal(DEFAULT_ALLOW.length, 15);
-  assert.equal(new Set(DEFAULT_ALLOW).size, 15, '不能有重复项');
+test('白名单与官方 QQ Bot 协议对齐：16 项，且刻意不含通用 web/终端/子代理工具', () => {
+  assert.equal(DEFAULT_ALLOW.length, 16);
+  assert.equal(new Set(DEFAULT_ALLOW).size, 16, '不能有重复项');
   // 换协议后必须让位给官方工具名，并挡掉终端/子代理/工作流这类重型工具
   for (const banned of ['terminal_open', 'bash', 'subagent', 'workflow', 'create_worktree']) {
     assert.equal(DEFAULT_ALLOW.includes(banned), false, banned + ' 不该在白名单');

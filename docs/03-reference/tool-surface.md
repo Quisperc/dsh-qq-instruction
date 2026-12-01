@@ -1,14 +1,16 @@
 # QQ 会话的工具面（tool surface）
 
-> 截至 2026-11-14，`dsh-qq-whale` v0.14.0 + `dsh-qq-bot` v0.14.0。
-> 本文回答一个具体问题：**QQ 群/私聊里，那条鱼到底能用哪些工具？为什么它有时看得见却用不了？**
+> 截至 **2026-12-01**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.14.x`。
+> 本文回答一个问题：**QQ 群/私聊里，那条鱼能用哪些工具？看得见与用得了有什么区别？**
+
+> 🕚 **旧版说明（NapCat/OneBot 时代）已作废**：`qqbot`/`qq_draw`/`qq_sticker`/`qq_voice`/`qq_history`/`qq_websearch` 等工具随旧插件一起移除。若在别处看到 25 项白名单，那是历史记录。
 
 ---
 
 ## 1. 一句话结论
 
-**白名单 25 项 = 它能执行的；它「看见」的更多（默认 `mode: hide` 之外的情况）。**
-看得见≠能用：模型仍会收到全部工具的 schema，但白名单外的调用会在执行期被拒。
+**白名单 15 项 = 它能执行的 = 它能看见的**（默认 `mode: hide`）。
+执行期由 `tools.guard()` 兜底：白名单外的调用即使被发起也会被拒。
 
 ---
 
@@ -16,96 +18,101 @@
 
 | 机制 | 谁装 | 何时生效 | 效果 |
 |---|---|---|---|
-| `tools.guard(fn)` | `dsh-qq-whale` 的 `agent/created` 监听 | agent 一创建就装 | **执行期拦截**：白名单外的调用返回一句拒绝文案。**不隐藏 schema** |
-| `tools.restrict({allow})` | 同上，但推迟到**首个 `agent/pre-step`** | 第一次真正开始回合时 | **收窄可见名单**：模型根本看不到白名单外的工具 |
+| `tools.guard(fn)` | `dsh-qq-whale` 的 `agent/created` 监听 | agent 一创建就装（并对**存量 agent 补装**） | **执行期拦截**：白名单外的调用返回拒绝文案，不隐藏 schema |
+| `tools.restrict({allow})` | 同上，推迟到 `agent/pre-step` | 每次 pre-step 检查「名单指纹」，变了才重新应用 | **改可见名单**：模型根本看不到白名单外的工具 |
 
-为什么要拆成两层：
+**为什么要两层**：
 
-- `restrict` 能让模型「看不见」，省 token、少干扰，但它要求**所有白名单名字都已注册**；agent 刚创建时全局工具还没注册完，此时过滤白名单会**缩表**——2026-11-14 的真实事故：缩成 8 个（只剩 `memory_*`），`qq_*` 与 `read/write` 全被挡。
-- 所以：**guard 兜安全**（立刻生效），**restrict 兜整洁**（等注册齐全、且先校验「白名单全部已知」才执行，缺一项就跳过）。
+- `restrict` 要求**名单里每个名字都已注册**；缺一个就整体跳过（**绝不用缩水名单**，否则会把工具面误删成一两项——2026-11-14 真实事故缩到 8 个）。
+- 换官方协议后，旧白名单里 `qq_draw`/`qq_voice` 等名字已不存在 → 会**一直跳过**、可见面永远是全量（46 个）。所以**改协议必须同步改白名单**。
 
-> 两者都在 `packages/dsh-qq-whale/lib/agent-guard.js`；配置见 `lib/config.js`。
+> 实现：`packages/dsh-qq-whale/lib/agent-guard.js`；白名单定义：`lib/config.js` 的 `DEFAULT_ALLOW`。
+
+### 2.1 「这是不是 QQ 会话」怎么判断
+
+官方插件铸的会话 id 是 **`session-<uuid>`**（没有 `qqbot-` 前缀），所以判据是：
+
+```js
+agent.session.header.agentPreset === 'qq'
+```
+
+⚠️ 是 **`session.header`**，不是 `session.meta`——写成 `meta` 会永远拿到 `undefined`，守卫静默不装（2026-12-01 踩过）。
 
 ---
 
-## 3. 白名单 25 项（默认值）
+## 3. 白名单 15 项（默认值）
 
 | 分组 | 工具 | 说明 |
 |---|---|---|
-| QQ 自有 | `qqbot` `qqconfig` `qqgroup` `qqauth` | 插件内部还有二次鉴权：`qqbot.send`/`qqconfig` 需拥有者；`qqgroup` 在 `admin.enabled=false` 时全拒 |
-| QQ 读 | `qq_history` `qq_imgsearch` | 群历史（默认回看 5 条 / 3 张图）、图片反搜 |
-| QQ 联网 | `qq_websearch` `qq_webfetch` | 走插件自己的代理与多引擎配置 |
-| QQ 出图 | `qq_draw` | `imageGen.enabled=false` 时会被拒（目前就是关的） |
-| QQ 表情包 | `qq_sticker` | 从图库挑图发表情；目录 `QQ_msg/sticker`（子目录=系列），需先跑 `POST /dsh-qq-bot/sticker/rebuild` 建索引才挑得到 |
-| **QQ 语音** | `qq_voice` | **仅拥有者**：解析消息头里的「身份:拥有者」，解析不到直接拒；目标须在 `group.allow` 内；每小时 6 条 + 10 秒冷却。**自己连一条只发不收的 WS**（不经过 qq-bot），默认关闭、需 TTS key。见 [ADR-013](../04-explanation/decisions/ADR-013-voice-tts-stt-route.md) |
-| 工作区读写 | `read` `write` `edit` `read_image` | `read_image` 用于主动打开工作区图片；QQ 收图走原生附件，不靠它（见 §5） |
-| 交互 | `ask_user_question` `todo_write` | 反问与记事；分寸写在人设卡「追问的分寸」 |
-| 记忆 | `memory_search` `memory_read` `memory_remember` `memory_update` `memory_project` `memory_find_similar` `memory_dream` `memory_home` | `meow-memory` 按工作区存放，群聊私聊共用一份 |
+| **QQ 出站** | `qqbot_send_file` | 发文件/图片/**语音**给当前 QQ 会话。语音按扩展名分流：`.mp3/.wav/.ogg/.aac/.silk/.amr → sendVoice()`，例如合成一个 `.wav` 发出去就是语音气泡 |
+| **工作区读写** | `read` `write` `edit` `read_image` | `read_image` 用于主动打开工作区图片文件（QQ 收图由插件自己下载并交给模型，不靠它） |
+| **交互** | `ask_user_question` `todo_write` | 反问与记事 |
+| **记忆** | `memory_search` `memory_read` `memory_remember` `memory_update` `memory_project` `memory_find_similar` `memory_dream` `memory_home` | `meow-memory` 按工作区存放，群聊私聊共用一份 |
 
-**刻意不在白名单**：`bash` / `terminal_*` / `glob` / `grep` / `subagent*` / `workflow` / `ralph` / `schedule_*` / `session_*` / `gh_*` / `pr_*` / `issue_*` / `job_*` / `goal` / `plan` / `skill` / `present` / `plugin_manager`。
+**刻意不在白名单**（模型连 schema 都看不到）：
+`bash` · `terminal_*` · `glob` · `grep` · `subagent*` · `workflow` · `ralph` · `schedule_*` · `session_*` · `gh_*` · `pr_*` · `issue_*` · `job_*` · `goal` · `plan` · `skill` · `present` · `plugin_manager` · `create_worktree` · `workspace_gate` · `user_terminal_*`
+
+> 官方插件只注册了 `qqbot_send_file`（以及会话内可见的 `qqbot_describe_image`）。**旧 `qq_*` 工具已全部不存在**，不要往白名单里加它们。
 
 ---
 
 ## 4. 怎么改白名单
 
-三种方式，按推荐度排序：
-
 | 方式 | 怎么做 | 生效时机 |
 |---|---|---|
-| **设置页**（推荐） | 插件 →「QQ 群聊受限预设（preset-qq）」→ `allowTools`，一行一个 | 改完下一条消息（字段是 `volatile`） |
-| profile 配置 | `profiles/web/cordis.patch.yml` 的 `- id: dsh-qq-whale` 下写 `allowTools: [...]` | `set_bundle` 关→开 或重启 |
-| 改代码默认值 | `packages/dsh-qq-whale/lib/config.js` 的 `DEFAULT_ALLOW` | 重载插件 |
+| **设置页**（推荐） | 插件 →「QQ 群聊受限预设」→ `allowTools`，一行一个 | 下一条消息（volatile） |
+| profile 配置 | `profiles/web/cordis.patch.yml` 的 `- id: dsh-qq-whale` 下写 `allowTools: [...]` | `set_bundle` 关→开 |
+| 改代码默认值 | `packages/dsh-qq-whale/lib/config.js` 的 `DEFAULT_ALLOW` | 重载插件（重载后会对存量 agent 补装） |
 
-⚠️ **`allowTools` 留空 = 不限制**（等价于关掉收窄），不是「什么都不许」。
-⚠️ 加名字前先确认它确实注册了：在 Web 会话里让它调一次，或在会话日志的 `request/header` 里搜 `"name":"<工具名>"`。
+⚠️ `allowTools` **留空 = 不限制**（等价关掉收窄），不是「什么都不许」。
+⚠️ **加名字前先确认它真的注册了**：白名单里只要有一个不存在的名字，隐藏逻辑就会整体跳过。
 
-另一个配置项是 `mode`，三选一：
+`mode` 三选一：
 
 | `mode` | 效果 |
 |---|---|
-| `off` | 完全不限制（不装 guard、不隐藏） |
-| `guard` | 只在执行期拦截，模型仍看得见工具 schema |
-| `hide`（默认） | guard + 首个 pre-step 把白名单外的工具从可见列表里摘掉 |
-
-> 这两项都是 `volatile`，改完下一条消息生效。whale 的配置段**不在**你自己的 `cordis.patch.yml` 里（默认值来自包内 schema）；要覆盖才手写 `- id: dsh-qq-whale` 段。
+| `off` | 完全不限制 |
+| `guard` | 只做执行期拦截（模型仍看得见 schema） |
+| `hide`（默认） | guard + 首个 pre-step 摘掉白名单外的工具 |
 
 ---
 
-## 5. 与识图的关系（常见误区）
+## 5. 语音 / 图片 / 文件怎么走（不需要自己造工具）
 
-**现状（qq-bot 0.14.0）**：识图有两条互斥路径，由 `vision.provider` / `vision.model` 是否留空决定。
+| 能力 | 路径 |
+|---|---|
+| **发语音** | 先有音频文件（`.wav` 等），用 `qqbot_send_file` 发 → 插件按扩展名调 `sendVoice()`。**不需要第二条 WS、不需要 silk 转码** |
+| **收语音** | 平台自带 ASR：插件读 `asr_refer_text`，模型看到 `[Voice message] <文本>`；纯文本模型也能用 |
+| **收图片** | 插件下载后交给会话（`media.enabled`，默认上限 200MB）；需要细看可用 `qqbot_describe_image` |
+| **发图片/文件** | `qqbot_send_file`（默认启用路径白名单） |
 
-| 配置 | 走哪条 | 结果 |
-|---|---|---|
-| **两项都留空**（本机现状） | **原生附件**：图片作为 `image` 块随 user 消息直接提交进会话 | 会话模型自己看图，零额外调用；**不需要 `read_image`** |
-| 至少填一项 | 先让视觉模型识别，再把描述并进消息末尾的 `[图片描述]` 段 | 多一次视觉调用（旧行为） |
-
-- ✅ **本机就是这么配的**，所以识图能用在「原生附件」这条路上。
-- ❌ **旧结论作废**：文档曾写「必须靠 agent 调 `read_image` 看落盘图」——那是 0.12.8 时代的绕路（当时描述注入空返回）。0.14.0 起不再需要，相关规则也已从 `preset-qq` 里删掉。
-- 落盘目录仍是 `QQ_msg/qq-images/<会话>/`（回合结算整体删除），主要供 `qq_imgsearch` 之类的工具按路径反搜。
-
-`read_image` 现在**不是**识图主路径，但仍在白名单里：它用于 agent 主动打开工作区里的图片文件（例如用户让它看某张本地图），与 QQ 收图无关。删掉它不影响 QQ 识图。
+> `dsh-qq-voice 0.3.2` 已停用：它的全部存在意义（自己连 WS 发 `record` 段）已被官方 `sendVoice()` 取代。
 
 ---
 
 ## 6. 怎么确认当前实际状态
 
 ```bash
-# 1) 白名单与开关（运行时）
-#    设置页看「QQ 群聊受限预设（preset-qq）」，或 dump 组合配置里的默认值
-dsh --profile web --dump-config | grep -A 30 '^- id: dsh-qq-whale'
+# 1) 白名单与默认值
+node -e "import('/data/dsh/home/QQBotV2/dsh-qq-instruction/packages/dsh-qq-whale/lib/config.js').then(m=>console.log(m.DEFAULT_ALLOW.length, m.DEFAULT_ALLOW))"
 
-# 2) 某次会话实际可见的工具（数 "name" 的个数）
-#    会话日志：$DSH_HOME/sessions/--data-dsh-home-Documents-deepseek-harness-QQ_msg--/<会话>/session.v4.jsonl.zstd
-#    解压后搜 request/header 里的 "tools":[...]
+# 2) 组合配置里官方插件与 whale 的段
+dsh --profile web --dump-config | grep -A 8 "id: im-qqbot"
+dsh --profile web --dump-config | grep -A 8 "id: dsh-qq-whale"
+
+# 3) 某次会话实际可见的工具（解压会话日志后搜 request/header）
+node -e "const z=require('node:zlib'),f=require('fs');const t=z.zstdDecompressSync(f.readFileSync(process.argv[1])).toString();for(const l of t.split('\n')){if(!l.includes('request/header'))continue;const j=JSON.parse(l);console.log('工具数',(j.data.header.tools||[]).length)}" <session.v4.jsonl.zstd>
 ```
 
-判断是否真的收窄了，别看数量（数量随插件增减变化），**看名单里有没有 `bash` / `terminal_open` / `subagent`**：有 = 没收窄，没有 = 已收窄。
+**判断是否真的收窄**：看最新 `request/header` 里有没有 `terminal_open` / `bash` / `subagent`。
+
+> ⚠️ 重要陷阱：`request/header` **只在 header 变化时追加**（`reason: initial/resume/change/series`）。如果你只看到一份旧的，它可能是几轮前生成的——**以最新一份为准**，且改完配置后要**再发一条消息**才会产生新 header。
 
 ---
 
 ## 7. 已知边界
 
-- `guard` 的拒绝文案会作为工具结果回到模型；模型可能反复重试同一工具——人设卡里已写「工具被拒就直接放弃或说明原因」。
-- `restrict` 生效前的**第一回合**里，模型仍看得见全部工具（只是调不动）。这是有意的稳妥取舍。
-- 会话**不重启**时改 `enabled`/`allowTools` 只影响新 agent；已在内存里的 agent 保持旧限制，直到它被重建（换会话或重启容器）。
+- `guard` 的拒绝文案会作为工具结果回到模型；模型可能反复重试。人设卡里已写「被拒就放弃或说明原因」。
+- `restrict` 应用前的**第一回合**，模型仍可能看得见全量工具（只是调不动）。
+- 白名单里出现**未注册的工具名** → 隐藏整体跳过（这是有意的保守设计，但会静默失效，需人工核对）。
+- 会话**不重建**时改配置：由于 whale 会对存量 agent 补装，guard 立即生效；可见面要等下一次 `pre-step`。

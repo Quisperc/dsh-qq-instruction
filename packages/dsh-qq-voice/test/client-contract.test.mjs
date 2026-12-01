@@ -106,9 +106,13 @@ test('装配：ctx 缺服务时不抛（卡片消失优于整站白屏）', () =
 test('字段清单覆盖了所有会被设置页编辑的键，且密钥字段留空=不修改', () => {
   const exported = loadClientExports();
   const keys = exported.FIELDS.filter((f) => f.key !== undefined).map((f) => f.key);
-  for (const required of ['enabled', 'mode', 'ttsModel', 'ttsVoice', 'apiKey', 'wsUrl', 'accessToken', 'maxPerHour', 'cooldownSec', 'ownerOnly', 'allowGroups']) {
+  for (const required of ['enabled', 'ttsModel', 'ttsVoice', 'apiKey', 'outDir', 'keepFiles', 'maxPerHour', 'cooldownSec', 'ownerOnly']) {
     assert.ok(keys.includes(required), `设置页应该能改 ${required}`);
   }
+  // 换官方协议后发送链路归官方插件，这些字段不该再出现在设置页
+  for (const dead of ['wsUrl', 'accessToken', 'idleCloseMs', 'allowGroups', 'profilePath', 'mode']) {
+    assert.equal(keys.includes(dead), false, `${dead} 应已删除`);
+  }
   const secrets = exported.FIELDS.filter((f) => f.type === 'secret').map((f) => f.key);
-  assert.deepEqual(secrets.sort(), ['accessToken', 'apiKey']);
+  assert.deepEqual(secrets.sort(), ['apiKey']);
 });

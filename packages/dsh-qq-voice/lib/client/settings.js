@@ -133,9 +133,8 @@ window.__ModuleLoader__.load({
      * `secret: true` 表示只写字段——留空 = 不修改（避免一保存就把 key 清掉）。
      */
     var FIELDS = [
-      { group: '开关与模式' },
-      { key: 'enabled', label: '启用', type: 'bool', hint: '默认关；没填 API key 时开着只会每次报错' },
-      { key: 'mode', label: '模式', type: 'select', options: [['manual', 'manual —— 模型显式调用才发'], ['off', 'off —— 不注册工具'], ['always', 'always —— 预留（当前等同 manual）']] },
+      { group: '开关' },
+      { key: 'enabled', label: '启用', type: 'bool', hint: '默认关；没填 API key 时开着只会每次报错。开启后 qq_voice 只合成不发送，需再调 qqbot_send_file' },
 
       { group: 'TTS（模型可自己选音色与种子）' },
       { key: 'ttsModel', label: '模型', type: 'text', hint: '如 qwen3-tts-flash' },
@@ -152,19 +151,16 @@ window.__ModuleLoader__.load({
       { key: 'format', label: '格式', type: 'text', hint: 'wav / mp3；拿到什么发什么' },
       { key: 'requestTemplate', label: '请求体模板', type: 'area', hint: '可选。留空 = 内置形状；支持 {{text}}/{{model}}/{{voice}}/{{format}}/{{seed}}/{{instruction}}/{{rate}}/{{pitch}}/{{volume}}/{{seed}}/{{instruction}}（seed 不要加引号）' },
 
-      { group: 'NapCat 连接（本插件自己连一条，只发不收）' },
-      { key: 'wsUrl', label: 'WS 地址', type: 'text', hint: '与 qq-bot 同一个即可；NapCat 允许多客户端' },
-      { key: 'accessToken', label: 'NapCat token', type: 'secret', hint: '留空 = 不修改' },
-      { key: 'idleCloseMs', label: '空闲断开（毫秒）', type: 'number', hint: '0 = 不断开' },
+      { group: '产物落盘（发送交给 qqbot_send_file）' },
+      { key: 'outDir', label: '产物目录', type: 'text', hint: '必须落在 dsh-qqbot 的 sendFile.extraRoots 里，否则官方插件会拒发' },
+      { key: 'keepFiles', label: '保留文件数', type: 'number', hint: '按修改时间删最旧的；0 = 不清理' },
 
       { group: '限制' },
       { key: 'ownerOnly', label: '仅拥有者', type: 'bool', hint: '从 QQ 消息头的「身份:拥有者」判断；解析不到就拒' },
-      { key: 'allowGroups', label: '允许的群', type: 'area', hint: '每行一个群号；留空 = 不限（但仍须在 qq-bot 的 group.allow 里）' },
       { key: 'maxChars', label: '字数上限', type: 'number' },
       { key: 'maxPerHour', label: '每小时条数', type: 'number', hint: '0 = 不限' },
       { key: 'cooldownSec', label: '冷却（秒）', type: 'number' },
       { key: 'timeoutMs', label: '总超时（毫秒）', type: 'number' },
-      { key: 'profilePath', label: 'qq-bot 配置文件', type: 'text', hint: '只读，用于校验群白名单与 owners' },
     ];
 
     function VoiceSection(props) {
@@ -214,7 +210,6 @@ window.__ModuleLoader__.load({
         if (Object.prototype.hasOwnProperty.call(draft, field.key)) return draft[field.key];
         var raw = value[field.key];
         if (field.type === 'bool') return raw === true;
-        if (field.type === 'area' && field.key === 'allowGroups') return linesOf(raw);
         if (field.type === 'area' && field.key === 'voices') return voicesToLines(raw);
         if (field.type === 'select' && field.key === 'seedMode') return raw === undefined || raw === null ? 'model' : String(raw);
         if (raw === undefined || raw === null) return '';
@@ -240,7 +235,6 @@ window.__ModuleLoader__.load({
           if (field === null) return;
           var next = draft[key];
           if (field.type === 'secret' && (next === '' || next === undefined)) return; // 留空 = 不修改
-          if (field.key === 'allowGroups') { ops.push({ op: 'set', path: [key], value: listOf(next) }); return; }
           if (field.key === 'voices') { ops.push({ op: 'set', path: [key], value: linesToVoices(next) }); return; }
           if (field.type === 'number') { ops.push({ op: 'set', path: [key], value: Number(next) }); return; }
           ops.push({ op: 'set', path: [key], value: next });

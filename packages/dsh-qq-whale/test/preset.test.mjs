@@ -105,14 +105,16 @@ test('required 的 config 键都写了', () => {
   }
 });
 
-test('persona.prefix 只做风格锚点，不塞人设卡', () => {
+test('persona.prefix 是唯一人格注入通道（换官方协议后已并入人设卡）', () => {
+  // 2026-12-01 换协议：dsh-qq-bot 的 persona.text「首轮用户消息」通道退役，
+  // 人设卡改为并进 preset 的 persona.prefix（进系统提示、每轮都在）。
   const { plugins } = loadPreset();
   const persona = plugins.find((x) => x.id === 'persona');
   const prefix = persona?.config?.prefix ?? '';
-  assert.ok(prefix.length > 0, 'prefix 不能为空');
-  assert.ok(prefix.length <= 60, `prefix 长到 ${prefix.length} 字了——那是人设卡的活，不是锚点`);
-  for (const word of ['雷区', '口头禅', '大肥鱼', '# ', '## ']) {
-    assert.ok(!prefix.includes(word), `prefix 里出现了"${word}"：人设卡内容不该进 prefix`);
+  assert.ok(prefix.startsWith('你是群里的聊天搭子'), '风格锚点必须保留在最前');
+  assert.ok(prefix.length > 3000, `prefix 只有 ${prefix.length} 字——人设卡像是没并进来`);
+  for (const word of ['大肥鱼', '雷区', '性格']) {
+    assert.ok(prefix.includes(word), `prefix 里应该有人设卡内容："${word}"`);
   }
 });
 

@@ -1,6 +1,11 @@
 # 语音表达层 · 设计规格
 
 <!-- data-doc-status -->
+> 🕚 **已过期（2026-12-01）**：自建 TTS 插件 `dsh-qq-voice` 已退役。官方协议下「发语音」= 用 `qqbot_send_file` 发一个 `.wav`（插件按扩展名调 `sendVoice()`）。
+> 本文仅作「自己合成语音」时的选型资料；现行见 [工具面 §5](../03-reference/tool-surface.md) 与 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)。
+
+
+<!-- data-doc-status -->
 > 📖 **未来规划参考**：`dsh-qq-bot` v0.14.0 **没有** TTS 实现（无 `tts` 配置组）。本文是选型、音色与实测资料，不是当前能力。
 
 > 目标：让 LLM 自行决定「这句话怎么说」——语气、强调、速度、非语言表达，但受人格卡锚定与代码钳制。

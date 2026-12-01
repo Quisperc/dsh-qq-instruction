@@ -1,31 +1,37 @@
 /**
- * 权限与节流：决定「这条语音允不允许发」。
+ * 权限与节流：决定「这条语音允不允许合成」。
  *
- * 为什么要自己判权限：本插件不经过 dsh-qq-bot，它的准入判断（谁能让 bot 说话）
- * 管不到我们。既然我们手里有 NapCat 的连接，就等于能往任意群/人发语音——
- * 所以这一层必须自己守住，宁可误拒也不能误发。
+ * 换官方协议后本插件**不再发送**（发送交给 `qqbot_send_file`），所以这里只剩两件事：
+ *   1. **发言人身份**：只认拥有者。解析不到就拒——不做「猜一个」的宽松处理。
+ *   2. **节流**：每小时条数 + 两条之间的冷却；**在合成之前**判断，别先花钱再拒绝。
  *
- * 三层判断，任何一层不过就拒：
- *   1. **发言人**：从当前会话最近一条 user 消息的头部解析（`身份:拥有者` + QQ 号）。
- *      解析不到就拒——不做「猜一个」的宽松处理。
- *   2. **目标**：群必须同时命中本插件 allowGroups（空=不限）与 dsh-qq-bot 的 `group.allow`；
- *      私聊只允许发给拥有者。
- *   3. **节流**：每小时条数 + 两条之间的冷却，防止一次对话刷出十条语音。
+ * 身份判据有两代格式，都要认（用户明确说过不必兼容旧链路，但老会话的文本仍可能出现在
+ * 上下文里，认它是零成本的，且能避免「老会话里突然不能用了」的困惑）：
+ *   - OneBot 时代：`[QQ群 778916943 · 昵称(507678128) · 身份:拥有者｜…]`
+ *   - 官方协议群聊：`[昵称 (openid)] 正文 (@you)` —— **没有身份标记**，因此 isOwner=false。
+ *     官方私聊**完全不带前缀**，故无法确认身份。
+ *
+ * 为什么官方格式判不了拥有者还要认它：拒绝时能给出更准确的原因
+ * （「官方协议的消息头不含身份标记」比「拿不到当前消息」有用得多）。
  */
 
-/** 群聊消息头：`[QQ群 778916943 · 昵称(507678128) · 身份:拥有者｜拥有者+本群群主]` */
+/** 群聊消息头（OneBot）：`[QQ群 778916943 · 昵称(507678128) · 身份:拥有者｜拥有者+本群群主]` */
 const GROUP_HEADER = /^\[QQ群\s+(\d+)\s*·\s*([\s\S]*?)\((\d+)\)\s*·\s*身份:([^\]]*)\]/;
-/** 私聊消息头：`[QQ私聊 · 昵称(507678128) · 身份:拥有者｜拥有者]` */
+/** 私聊消息头（OneBot）：`[QQ私聊 · 昵称(507678128) · 身份:拥有者｜拥有者]` */
 const PRIVATE_HEADER = /^\[QQ私聊\s*·\s*([^\]]*?)\((\d+)\)\s*·\s*身份:([^\]]*)\]/;
+/**
+ * 官方协议群聊头：`[昵称 (openid)] 正文`。
+ *
+ * openid 形如 `A1B2C3D4E5F6…`（大写十六进制/短横线，长度远超普通昵称里的括号内容），
+ * 用它把「人名(备注)」这类普通括号排除掉。
+ */
+const OFFICIAL_GROUP_HEADER = /^\[([^\[\]]{1,40}?)\s*\(([A-Za-z0-9_-]{16,})\)\]/;
 
 /**
  * 解析发言人。
  *
- * 边界都覆盖了：昵称里带括号（靠 `· 身份:` 锚点吃掉贪婪/非贪婪的歧义）、
- * 昵称里带数字、群号与 QQ 号同时出现、没有头部（Web 会话/子代理）等。
- *
  * @param {unknown} text 一条用户消息的文本（可以很长，只看头部的方括号段）
- * @returns {{ok: true, scope: 'group'|'private', groupId: string, userId: string, displayName: string, roleText: string, isOwner: boolean}
+ * @returns {{ok: true, scope: 'group'|'private', groupId: string, userId: string, displayName: string, roleText: string, isOwner: boolean, format: 'onebot'|'official'}
  *   | {ok: false, error: string}}
  */
 export function parseSpeaker(text) {
@@ -37,6 +43,7 @@ export function parseSpeaker(text) {
     const [, groupId, displayName, userId, roleText] = group;
     return {
       ok: true,
+      format: 'onebot',
       scope: 'group',
       groupId,
       userId,
@@ -52,6 +59,7 @@ export function parseSpeaker(text) {
     const [, displayName, userId, roleText] = priv;
     return {
       ok: true,
+      format: 'onebot',
       scope: 'private',
       groupId: '',
       userId,
@@ -61,180 +69,43 @@ export function parseSpeaker(text) {
     };
   }
 
-  return { ok: false, error: '当前会话不是 QQ 会话（消息头里没有「[QQ群 …]」或「[QQ私聊 …]」）' };
-}
+  const official = OFFICIAL_GROUP_HEADER.exec(head);
+  if (official !== null) {
+    const [, displayName, userId] = official;
+    return {
+      ok: true,
+      format: 'official',
+      scope: 'group',
+      groupId: '',
+      userId,
+      displayName: displayName.trim(),
+      roleText: '',
+      // 官方群消息头里没有身份字段，无法判定拥有者 → 保守为 false。
+      isOwner: false,
+    };
+  }
 
-/**
- * 从一个 YAML 文本里，读出某个二级键下的列表（例如 `group.allow`、`auth.owners`）。
- *
- * 为什么不用 YAML 库：eemeli 的 `yaml` 只在 DSH 自己的 node_modules 里、插件解析不到；
- * `js-yaml` 会把注释与排版全毁掉——而我们只是**只读**两个列表，块扫描足够且零依赖。
- *
- * 支持两种写法：块列表（`allow:` 换行 `- "1"`）与行内列表（`allow: ["1","2"]` / `[]`）。
- *
- * @param {string[]} lines 全文按行切开
- * @param {string} keyPath 形如 'group.allow'（从外到内）
- * @returns {string[] | null} 找不到返回 null（调用方据此判断"读不到策略"）
- */
-export function readKeyPathList(lines, keyPath) {
-  const [outerKey, innerKey] = String(keyPath).split('.');
-  if (outerKey === undefined || innerKey === undefined) return null;
-
-  /** @param {string} line @returns {number} 缩进空格数 */
-  const indentOf = (line) => {
-    const match = /^(\s*)/.exec(line);
-    return match === null ? 0 : match[1].length;
+  return {
+    ok: false,
+    error: '当前会话不是 QQ 会话（消息头里没有「[QQ群 …]」/「[QQ私聊 …]」/「[昵称 (openid)]」）',
   };
-  const isComment = (line) => /^\s*(#|$)/.test(line);
-
-  // 先定位外层的 `group:` / `auth:` 行。
-  let outerIndex = -1;
-  let outerIndent = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (isComment(lines[i])) continue;
-    const match = new RegExp(`^(\\s*)${outerKey}:\\s*(#.*)?$`).exec(lines[i]);
-    if (match !== null) {
-      outerIndex = i;
-      outerIndent = match[1].length;
-      break;
-    }
-  }
-  if (outerIndex < 0) return null;
-
-  // 在外层子树里找内层键。
-  let innerIndex = -1;
-  let innerIndent = 0;
-  for (let i = outerIndex + 1; i < lines.length; i += 1) {
-    if (isComment(lines[i])) continue;
-    const indent = indentOf(lines[i]);
-    if (indent <= outerIndent) break; // 出了外层子树
-    const match = new RegExp(`^(\\s*)${innerKey}:\\s*(.*)$`).exec(lines[i]);
-    if (match !== null) {
-      innerIndex = i;
-      innerIndent = match[1].length;
-      const inline = match[2].trim();
-      if (inline !== '' && !inline.startsWith('#')) {
-        // 行内写法：[] / ["1","2"] / ['1']
-        const inner = inline.replace(/\s+#.*$/, '').trim();
-        if (inner === '[]') return [];
-        const items = inner.replace(/^\[/, '').replace(/\]$/, '').split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter((s) => s !== '');
-        return items;
-      }
-      break;
-    }
-  }
-  if (innerIndex < 0) return null;
-
-  /** @type {string[]} */
-  const out = [];
-  for (let i = innerIndex + 1; i < lines.length; i += 1) {
-    if (isComment(lines[i])) continue;
-    const indent = indentOf(lines[i]);
-    if (indent <= innerIndent) break; // 列表结束
-    const item = /^\s*-\s*(.+?)\s*$/.exec(lines[i]);
-    if (item === null) continue;
-    out.push(item[1].replace(/^["']|["']$/g, '').replace(/\s+#.*$/, '').trim());
-  }
-  return out;
 }
 
 /**
- * `dsh-qq-bot` 那一段的文本（找不到返回 null）。
+ * 发言人与拥有者校验。
  *
- * 为什么先切段：`group.allow` / `auth.owners` 只有在 qq-bot 这一段里才是我们要的那份，
- * 别的条目（比如别的插件）也可能有同名键。
- *
- * @param {string} text 整个 cordis.patch.yml
- * @returns {string | null}
- */
-export function sliceQqBotSection(text) {
-  if (typeof text !== 'string' || text.trim() === '') return null;
-  const lines = text.split('\n');
-  let start = -1;
-  let startIndent = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = /^(\s*)-\s+id:\s*['"]?dsh-qq-bot['"]?\s*$/.exec(lines[i]);
-    if (match !== null) {
-      start = i;
-      startIndent = match[1].length;
-      break;
-    }
-  }
-  if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i += 1) {
-    const match = /^(\s*)-\s+id:/.exec(lines[i]);
-    if (match !== null && match[1].length <= startIndent) {
-      end = i;
-      break;
-    }
-  }
-  return lines.slice(start, end).join('\n');
-}
-
-/**
- * 从 cordis.patch.yml 全文读出策略。
- *
- * @param {string} text
- * @returns {{ok: true, groups: string[], owners: string[], privateAllow: string[]} | {ok: false, error: string}}
- */
-export function readPolicyFromText(text) {
-  const section = sliceQqBotSection(text);
-  if (section === null) return { ok: false, error: '没在配置里找到 dsh-qq-bot 段，无法校验目标' };
-  const lines = section.split('\n');
-  const groups = readKeyPathList(lines, 'group.allow');
-  const owners = readKeyPathList(lines, 'auth.owners');
-  const privateAllow = readKeyPathList(lines, 'private.allow');
-  if (groups === null || owners === null) {
-    return { ok: false, error: 'dsh-qq-bot 段里读不到 group.allow 或 auth.owners，无法校验目标' };
-  }
-  return { ok: true, groups, owners, privateAllow: privateAllow ?? [] };
-}
-
-/**
- * 判断「这次能不能发」。
- *
- * @param {{
- *   speaker: {ok: true, scope: string, groupId: string, userId: string, isOwner: boolean} | {ok: false, error: string},
- *   policy: {ok: true, groups: string[], owners: string[]} | {ok: false, error: string},
- *   targetType: 'group'|'private',
- *   targetId: string,
- *   allowGroups: string[],
- *   ownerOnly: boolean,
- * }} opts
+ * @param {{speaker: any, ownerOnly: boolean}} opts
  * @returns {{ok: true} | {ok: false, error: string}}
  */
-export function checkTarget(opts) {
-  const { speaker, policy, targetType, targetId, allowGroups, ownerOnly } = opts;
-
+export function checkOwner(opts) {
+  const { speaker, ownerOnly } = opts ?? {};
   if (speaker?.ok !== true) return { ok: false, error: speaker?.error ?? '无法确认发言人' };
   if (ownerOnly === true && speaker.isOwner !== true) {
-    return { ok: false, error: `语音只给拥有者用（当前发言人是「${speaker.roleText || '未知身份'}」）` };
-  }
-
-  const target = String(targetId ?? '').trim();
-  if (target === '' || !/^\d+$/.test(target)) return { ok: false, error: `目标不是合法的数字 ID：${target || '(空)'}` };
-
-  if (policy?.ok !== true) {
-    // 策略读不到时的退化路径：只允许「拥有者给自己发私聊」，其余全拒。
-    if (targetType === 'private' && speaker.isOwner === true && target === speaker.userId) return { ok: true };
-    return { ok: false, error: `${policy?.error ?? '无法读取 qq-bot 配置'}；出于安全只允许拥有者给自己发私聊` };
-  }
-
-  if (targetType === 'group') {
-    if (!policy.groups.includes(target)) {
-      return { ok: false, error: `群 ${target} 不在 dsh-qq-bot 的 group.allow 白名单里` };
-    }
-    const extra = Array.isArray(allowGroups) ? allowGroups.filter((g) => String(g).trim() !== '') : [];
-    if (extra.length > 0 && !extra.map((g) => String(g).trim()).includes(target)) {
-      return { ok: false, error: `群 ${target} 不在本插件的 allowGroups 里（当前只允许 ${extra.join(', ')}）` };
-    }
-    return { ok: true };
-  }
-
-  // 私聊：只允许发给拥有者本人，避免"给陌生人打语音电话"。
-  if (policy.owners.length > 0 && !policy.owners.includes(target)) {
-    return { ok: false, error: `私聊目标 ${target} 不是拥有者（owners: ${policy.owners.join(', ')}）` };
+    const who = speaker.roleText !== '' ? `身份:${speaker.roleText}` : (speaker.format === 'official' ? '官方协议消息头不含身份标记' : '未标注身份');
+    return {
+      ok: false,
+      error: `语音只给拥有者用（当前发言人 ${speaker.displayName || speaker.userId}，${who}）`,
+    };
   }
   return { ok: true };
 }
@@ -242,7 +113,7 @@ export function checkTarget(opts) {
 /**
  * 节流器：内存计数，够用且不落盘（重启清零是可接受的行为——宁可多给一次机会）。
  *
- * @param {{maxPerHour?: number, cooldownSec?: number, now?: () => number}} [options]
+ * @param {{maxPerHour?: number, cooldownSec?: number, now?: () => number, limits?: () => {maxPerHour?: number, cooldownSec?: number}}} [options]
  */
 export function createThrottle(options = {}) {
   // 限额每次现取：设置页把 maxPerHour 从 6 改成 2 时，不该重建成一个新的节流器
@@ -296,12 +167,12 @@ export function createThrottle(options = {}) {
       }
       return { ok: true };
     },
-    /** 记一次成功发送。 */
+    /** 记一次成功产出（写盘成功即计数）。 */
     record() {
       prune();
       stamps.push(now());
     },
-    /** 剩余额度（给工具返回值用，让模型知道还能发几条）。 */
+    /** 剩余额度（给工具返回值用，让模型知道还能生成几条）。 */
     stats() {
       prune();
       const { maxPerHour, cooldownSec } = limits();

@@ -15,9 +15,6 @@ import SchemaModule from '@deepseek-ai/schemastery';
 const Schema = SchemaModule?.default ?? SchemaModule;
 
 /** 三种工作模式。字符串常量集中在导出，避免各处字面量漂移。 */
-export const MODES = ['off', 'manual', 'always'];
-export const DEFAULT_MODE = 'manual';
-
 /**
  * seed 策略（三态）。为什么要有：同一个音色 + 同一段文字，换 seed 会换语气与节奏，
  * 这正好是「让模型自己决定怎么念」的抓手；但可复现性也很重要（排查、A/B 对比）。
@@ -45,9 +42,6 @@ export const SEED_LIMIT = 2 ** 31;
 /** 出厂默认值：readConfig 在字段缺失/类型不对时回落到这里。 */
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: false, // 默认关：没填 key 时开着只会每次报错
-  mode: DEFAULT_MODE,
-  wsUrl: 'wss://qapi.civer.cn',
-  accessToken: '',
   ttsBaseUrl: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
   ttsModel: 'qwen3-tts-flash',
   ttsVoice: '',
@@ -61,15 +55,15 @@ export const DEFAULT_CONFIG = Object.freeze({
   apiKey: '',
   apiKeyEnv: 'DASHSCOPE_API_KEY',
   format: 'wav',
+  // 合成产物落在这里；必须落在官方插件 sendFile.extraRoots 允许的目录内才能被发送。
+  outDir: '/data/dsh/home/Documents/deepseek-harness/QQ_msg/voice-out',
+  keepFiles: 20,
   maxChars: 300,
   maxPerHour: 6,
   cooldownSec: 10,
   ownerOnly: true,
-  allowGroups: [],
   timeoutMs: 60000,
   requestTemplate: '',
-  profilePath: '/data/dsh/profiles/web/cordis.patch.yml',
-  idleCloseMs: 120000,
 });
 
 /**
@@ -89,11 +83,6 @@ const secretString = (description) => Schema.transform(Schema.string(), (value) 
 export const Config = Schema.object({
   enabled: Schema.boolean().default(DEFAULT_CONFIG.enabled).volatile()
     .description('总开关。默认关：没填 API key 时开着只会每次报错'),
-  mode: Schema.string().default(DEFAULT_MODE).volatile()
-    .description('off=不注册工具 / manual=模型显式调用 qq_voice 才发 / always=每次文字回复后自动附一条语音（暂未实现，等同 manual）'),
-  wsUrl: Schema.string().default(DEFAULT_CONFIG.wsUrl).volatile()
-    .description('NapCat 的 OneBot v11 正向 WS 地址（本插件自己连一条，只发不收）'),
-  accessToken: secretString('NapCat access_token（只写字段；留空 = 不带头）'),
   ttsBaseUrl: Schema.string().default(DEFAULT_CONFIG.ttsBaseUrl).volatile()
     .description('DashScope TTS 端点。注意是原生端点，不是 compatible-mode（那里只有 chat/embeddings）'),
   ttsModel: Schema.string().default(DEFAULT_CONFIG.ttsModel).volatile()
@@ -122,6 +111,10 @@ export const Config = Schema.object({
     .description('API key 的环境变量名（apiKey 留空时才读它）'),
   format: Schema.string().default(DEFAULT_CONFIG.format).volatile()
     .description('期望音频格式（wav/mp3）。拿到什么就发什么，实测 WAV 可直接发'),
+  outDir: Schema.string().default(DEFAULT_CONFIG.outDir).volatile()
+    .description('合成音频写到哪个目录。必须落在 dsh-qqbot 的 sendFile.extraRoots 里，否则 qqbot_send_file 会拒发'),
+  keepFiles: Schema.number().default(DEFAULT_CONFIG.keepFiles).volatile()
+    .description('最多保留多少个产物文件（按修改时间删最旧的；0 = 不清理）'),
   maxChars: Schema.number().default(DEFAULT_CONFIG.maxChars).volatile()
     .description('单条语音最多多少字，超过截断（并如实告知模型）'),
   maxPerHour: Schema.number().default(DEFAULT_CONFIG.maxPerHour).volatile()
@@ -130,16 +123,10 @@ export const Config = Schema.object({
     .description('两条语音之间的最小间隔（秒）'),
   ownerOnly: Schema.boolean().default(DEFAULT_CONFIG.ownerOnly).volatile()
     .description('仅拥有者可用（从 QQ 消息头的「身份:拥有者」判断；解析不到就拒绝）'),
-  allowGroups: Schema.array(Schema.string()).default(DEFAULT_CONFIG.allowGroups).volatile()
-    .description('允许语音的群号；留空 = 不额外限制（但必须仍在 dsh-qq-bot 的 group.allow 里）'),
   timeoutMs: Schema.number().default(DEFAULT_CONFIG.timeoutMs).volatile()
-    .description('单次「合成 + 下载 + 发送」的总超时（毫秒）'),
+    .description('单次「合成 + 下载」的总超时（毫秒）；发送由 qqbot_send_file 自己管'),
   requestTemplate: Schema.string().default(DEFAULT_CONFIG.requestTemplate).volatile()
-    .description('可选：覆盖 TTS 请求体模板（JSON 字符串，支持 {{text}}/{{model}}/{{voice}}/{{format}}）。留空 = 用内置形状'),
-  profilePath: Schema.string().default(DEFAULT_CONFIG.profilePath).volatile()
-    .description('dsh-qq-bot 的配置所在文件（只读，用于校验群白名单与拥有者名单）'),
-  idleCloseMs: Schema.number().default(DEFAULT_CONFIG.idleCloseMs).volatile()
-    .description('WS 空闲多久自动断开（毫秒，0 = 不自动断）'),
+    .description('可选：覆盖 TTS 请求体模板（JSON 字符串，支持 {{text}}/{{model}}/{{voice}}/{{format}}/{{seed}}/{{instruction}}/{{rate}}/{{pitch}}/{{volume}}）。留空 = 用内置形状'),
 });
 
 /** cosmokit 的 volatile 引用标记（跨模块共享 symbol）。 */
@@ -385,15 +372,8 @@ export function resolveSeed(cfg, requested, random = Math.random) {
  */
 export function readConfig(rawConfig) {
   const plain = plainConfig(rawConfig) ?? {};
-  const groups = Array.isArray(plain.allowGroups)
-    ? plain.allowGroups.filter((g) => typeof g === 'string' && g.trim() !== '').map((g) => g.trim())
-    : DEFAULT_CONFIG.allowGroups;
-
   return {
     enabled: bool(plain.enabled, DEFAULT_CONFIG.enabled),
-    mode: MODES.includes(plain.mode) ? plain.mode : DEFAULT_CONFIG.mode,
-    wsUrl: str(plain.wsUrl, DEFAULT_CONFIG.wsUrl),
-    accessToken: str(plain.accessToken, DEFAULT_CONFIG.accessToken),
     ttsBaseUrl: str(plain.ttsBaseUrl, DEFAULT_CONFIG.ttsBaseUrl),
     ttsModel: str(plain.ttsModel, DEFAULT_CONFIG.ttsModel),
     ttsVoice: str(plain.ttsVoice, DEFAULT_CONFIG.ttsVoice),
@@ -408,17 +388,19 @@ export function readConfig(rawConfig) {
     apiKey: str(plain.apiKey, DEFAULT_CONFIG.apiKey),
     apiKeyEnv: str(plain.apiKeyEnv, DEFAULT_CONFIG.apiKeyEnv),
     format: str(plain.format, DEFAULT_CONFIG.format),
+    outDir: (() => {
+      const raw = typeof plain.outDir === 'string' ? plain.outDir.trim() : '';
+      return raw === '' ? DEFAULT_CONFIG.outDir : raw;
+    })(),
+    keepFiles: Math.max(0, Math.floor(num(plain.keepFiles, DEFAULT_CONFIG.keepFiles, { min: 0, max: 10000 }))),
     // 下限 1：0 字的语音没有意义，配置写 0 时按默认走
     maxChars: Math.max(1, Math.floor(num(plain.maxChars, DEFAULT_CONFIG.maxChars, { min: 1, max: 5000 }))),
     // 0 在这里有语义（不限），所以单独处理，不能和 maxChars 共用下限
     maxPerHour: Math.max(0, Math.floor(num(plain.maxPerHour, DEFAULT_CONFIG.maxPerHour, { min: 0, max: 1000 }))),
     cooldownSec: Math.max(0, num(plain.cooldownSec, DEFAULT_CONFIG.cooldownSec, { min: 0, max: 3600 })),
     ownerOnly: bool(plain.ownerOnly, DEFAULT_CONFIG.ownerOnly),
-    allowGroups: groups,
     timeoutMs: Math.max(1000, Math.floor(num(plain.timeoutMs, DEFAULT_CONFIG.timeoutMs, { min: 1000, max: 600000 }))),
     requestTemplate: str(plain.requestTemplate, DEFAULT_CONFIG.requestTemplate),
-    profilePath: str(plain.profilePath, DEFAULT_CONFIG.profilePath),
-    idleCloseMs: Math.max(0, Math.floor(num(plain.idleCloseMs, DEFAULT_CONFIG.idleCloseMs, { min: 0, max: 3600000 }))),
   };
 }
 
@@ -432,7 +414,7 @@ export function readConfig(rawConfig) {
  * @returns {boolean}
  */
 export function toolsEnabled(cfg) {
-  return cfg.enabled === true && cfg.mode !== 'off';
+  return cfg.enabled === true;
 }
 
 /**

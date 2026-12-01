@@ -1,48 +1,46 @@
 /**
  * dsh-qq-voice —— 给 QQBot 加语音回复（TTS）。
  *
- * 它做三件事：注册一个 `qq_voice` 工具、把文字合成语音、用**自己那条只发不收的
- * OneBot 连接**把 `record` 段发出去。没有第四件。
+ * 只做两件事：**合成**、**落盘**。返回文件路径，发送交给官方 QQ 插件。
  *
- * 为什么不复用 dsh-qq-bot：
- *   - 它不对外提供任何 Cordis 服务（拿不到它的连接）；
- *   - 它的出站只有 text / image，**没有 record**。
- *   所以本插件自己连 NapCat。代价是要自己判权限与节流（见 lib/guard.js），
- *   收益是不用等上游、也不用打补丁。
+ * 为什么不再自己发：2026-12-01 起 QQ 通道换成官方 `@tencent-connect/dsh-qqbot`，
+ * 它的 `qqbot_send_file` 会按扩展名把 `.wav/.mp3/...` 走 `sendVoice()` 发出去。
+ * 于是旧的「自建第二条 OneBot WS + record 段 + 只发不收纪律」整套复杂度**全部作废**。
  *
  * 一条不能丢的约定：配置**每次现读**（volatile 字段是引用对象），
  * 只在启动时读一次的话，设置页改完不会生效。
  */
 
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { Config, readConfig, resolveApiKey, resolveSeed, resolveVoice, toolsEnabled } from './config.js';
 import { RATE_RANGE, PITCH_RANGE, VOLUME_RANGE, resolveTone } from './config.js';
-import { checkTarget, createThrottle, parseSpeaker, readPolicyFromText } from './guard.js';
-import { OneBotSender } from './sender.js';
+import { checkOwner, createThrottle, parseSpeaker } from './guard.js';
 import { synthesize, loadAudio, truncateText } from './tts.js';
 
 export { Config, readConfig, resolveApiKey, toolsEnabled, resolveVoice, resolveSeed };
-export { parseSpeaker, readPolicyFromText, checkTarget, createThrottle };
-export { OneBotSender };
+export { parseSpeaker, checkOwner, createThrottle };
 export { synthesize, loadAudio, truncateText };
 
 export const name = 'dsh-qq-voice';
 
-// 不声明 inject：本插件对宿主服务是「有就用、没有就降级」。
-// tools 服务在 agent 作用域里出现，用 ctx.get 惰性取（见 registerTool）。
-// 工具注册是插件的存在意义，tools 不是可选服务；声明后 apply 在 tools 就绪后运行（下面的 ctx.get/ctx.inject 分支保留作兜底）
+// 工具注册是插件的存在意义，tools 不是可选服务；声明后 apply 在 tools 就绪后运行
+// （下面的 ctx.get/ctx.inject 分支保留作兜底）。
 export const inject = ['tools'];
 
 /** 工具名：与 README、whale 白名单、设置页文案必须一致。 */
 export const TOOL_NAME = 'qq_voice';
 
+/** 官方插件发送文件时会认的语音扩展名（与 send-media 的 VOICE_EXTS 一致）。 */
+export const VOICE_EXTS = ['.wav', '.mp3', '.ogg', '.aac', '.silk', '.amr'];
+
 /**
  * 从会话事件里取最近一条用户消息的文本。
  *
- * 为什么这么取：QQ 会话的每条入站消息都带一行头部
- * （`[QQ群 778916943 · 昵称(507678128) · 身份:拥有者｜…]`），
- * 这是**唯一**不依赖 dsh-qq-bot 内部状态就能拿到的身份来源。
+ * 为什么这么取：QQ 入站消息的时间/序号会插在会话里（time-context 会写入一条
+ * pseudo-user 消息），所以不能简单取「最后一条 user/message」。判据是事件 id 前缀
+ * `qqmsg-`（qq-bot 时代的入站 id），以及正文是否是 QQ 消息头。
  *
  * @param {any} agent 工具执行时拿到的 agent
  * @returns {string} 取不到就返回空串（调用方据此拒绝，而不是猜）
@@ -54,19 +52,6 @@ export function lastUserText(agent) {
     const events = typeof session.snapshotEvents === 'function'
       ? session.snapshotEvents()
       : (Array.isArray(session.events) ? session.events : []);
-    /**
-     * 不能简单取「最后一条 user/message」。
-     *
-     * 2026-11-15 真机 bug：群里发语音失败，报「当前会话不是 QQ 会话」——因为 DSH 的
-     * time-context 会在每个回合插入一条 pseudo-user 消息（正文形如
-     * `Time sampled while preparing turn N, step 1: …`），它排在真正的 QQ 消息之后，
-     * 于是「最后一条 user 消息」拿到的不是消息头。
-     *
-     * 判据按可靠性排序：
-     *   1. qq-bot 的入站消息事件 id 形如 `qqmsg-<turn>-<seq>`（最可靠，不依赖正文格式）；
-     *   2. 正文以 `[QQ群 …` / `[QQ私聊 …` 开头（兜底，防止 id 规则变更）。
-     * 只回看最近 20 条 user 消息，避免在长会话里做无意义的全量扫描。
-     */
     let scanned = 0;
     for (let i = events.length - 1; i >= 0 && scanned < 20; i -= 1) {
       const event = events[i];
@@ -81,23 +66,10 @@ export function lastUserText(agent) {
         .join('');
       const id = typeof event.data?.id === 'string' ? event.data.id : '';
       // 注意：不要用 \b——JS 的 \w 只含 ASCII，中文后面接空格/标点时 "\b" 永远不成立。
-      const looksQq = id.startsWith('qqmsg-') || /^\[QQ(群|私聊)/.test(text);
+      const looksQq = id.startsWith('qqmsg-') || /^\[QQ(群|私聊)/.test(text) || /^\[[^\[\]]{1,40}?\s*\([A-Za-z0-9_-]{16,}\)\]/.test(text);
       if (looksQq) return text;
     }
     return '';
-  } catch {
-    return '';
-  }
-}
-
-/**
- * 读 profile 里的 qq-bot 配置文本（只读）。
- * @param {string} profilePath
- * @returns {string}
- */
-export function readProfileText(profilePath) {
-  try {
-    return fs.readFileSync(profilePath, 'utf8');
   } catch {
     return '';
   }
@@ -114,8 +86,10 @@ export function readProfileText(profilePath) {
  */
 export function buildToolDescription(cfg) {
   const parts = [
-    '把一段文字合成语音并发到当前 QQ 会话（或指定群/人）。',
-    '有人说「发条语音」「用语音说」「念给我听」时用它，别用文字假装语音。',
+    '把一段文字合成语音并**写入文件**，返回文件路径。',
+    '**它不会发送**——拿到 path 后必须再调用 `qqbot_send_file`（参数 path 传这个路径）才真的发给用户；'
+      + '只调用本工具等于"生成了一段没人听得见的语音"。',
+    '有人说「发条语音」「用语音说」「念给我听」时用它，然后紧接着发文件。',
     '**音色与种子由你自己决定**：想换个语气/节奏就传 voice 或 seed；拿不准就都留空用默认，别为了试探反复调用。',
   ];
 
@@ -143,11 +117,75 @@ export function buildToolDescription(cfg) {
   parts.push('还有三个数字参数，用来把「怎么念」具体化：'
     + 'rate 语速 0.5~2.0（1.0 正常；想表现慵懒/犹豫就 <1，想催人或兴奋就 >1）、'
     + 'pitch 音调 0.5~2.0（<1 更低沉，>1 更轻更年轻）、'
-    + 'volume 音量 0~100（默认 50；悄悄话可以调低，但别指望它替你把声音做小）。'
-    + '经验值：pitch 往上调只是变短变细，往下调到 0.5 会被服务端拖成十几秒的长音频，建议在 0.8~1.2 之间微调。'
+    + 'volume 音量 0~100（默认 50）。'
+    + '经验值：pitch 往下调到 0.5 会被服务端拖成十几秒的长音频，建议在 0.8~1.2 之间微调。'
     + '越界会自动夹到边界并在返回的 notes 里告诉你。');
   parts.push('文本会被字数上限截断；只给拥有者用；有每小时条数与冷却限制，被拒时会告诉你还差多少秒。');
   return parts.join('');
+}
+
+/**
+ * 从 WAV 字节里算时长；不是 WAV 就按 24kHz/单声道/16bit 估。
+ *
+ * @param {Buffer} bytes
+ * @returns {number} 秒（保留一位小数）
+ */
+export function audioSeconds(bytes) {
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? []);
+  try {
+    if (buf.length > 44 && buf.subarray(0, 4).toString() === 'RIFF') {
+      let off = 12;
+      let byteRate = 0;
+      let dataSize = 0;
+      while (off + 8 <= buf.length) {
+        const id = buf.subarray(off, off + 4).toString();
+        const size = buf.readUInt32LE(off + 4);
+        if (id === 'fmt ') byteRate = buf.readUInt32LE(off + 16);
+        if (id === 'data') { dataSize = size; break; }
+        off += 8 + size + (size % 2);
+      }
+      if (byteRate > 0 && dataSize > 0) return Math.round((dataSize / byteRate) * 10) / 10;
+    }
+  } catch { /* 落到估算 */ }
+  return Math.round((buf.length / (24000 * 2)) * 10) / 10;
+}
+
+/**
+ * 按修改时间清理旧产物，只保留最新 `keepFiles` 个（0 = 不清理）。
+ *
+ * 为什么按 mtime 而不是名字：名字里带时间戳，但文件可能被手工改过；
+ * mtime 才是「最近用过」的真实信号。
+ *
+ * @param {string} dir 产物目录
+ * @param {number} keepFiles 保留数量（0 = 不清理）
+ * @returns {number} 删掉的个数
+ */
+export function pruneOutputs(dir, keepFiles) {
+  if (!Number.isFinite(keepFiles) || keepFiles <= 0) return 0;
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return 0;
+  }
+  const stats = [];
+  for (const name of names) {
+    const full = path.join(dir, name);
+    try {
+      const st = fs.statSync(full);
+      if (st.isFile()) stats.push({ full, mtime: st.mtimeMs });
+    } catch { /* 单个文件读不到就跳过 */ }
+  }
+  if (stats.length <= keepFiles) return 0;
+  stats.sort((a, b) => b.mtime - a.mtime); // 新的在前
+  let removed = 0;
+  for (const item of stats.slice(keepFiles)) {
+    try {
+      fs.unlinkSync(item.full);
+      removed += 1;
+    } catch { /* 删不掉就算了，别让主流程失败 */ }
+  }
+  return removed;
 }
 
 /**
@@ -156,8 +194,6 @@ export function buildToolDescription(cfg) {
  * @param {{
  *   getConfig: () => ReturnType<typeof readConfig>,
  *   throttle: ReturnType<typeof createThrottle>,
- *   senderFor: (cfg: ReturnType<typeof readConfig>) => OneBotSender,
- *   readProfile?: (path: string) => string,
  *   synthesizeImpl?: typeof synthesize,
  *   loadAudioImpl?: typeof loadAudio,
  *   now?: () => number,
@@ -166,10 +202,10 @@ export function buildToolDescription(cfg) {
  * @returns {any} 工具定义（name/description/parameters/output/execute）
  */
 export function createVoiceTool(deps) {
-  const readProfile = deps.readProfile ?? readProfileText;
   const synth = deps.synthesizeImpl ?? synthesize;
   const load = deps.loadAudioImpl ?? loadAudio;
   const random = typeof deps.random === 'function' ? deps.random : Math.random;
+  const now = typeof deps.now === 'function' ? deps.now : Date.now;
 
   return {
     name: TOOL_NAME,
@@ -185,26 +221,21 @@ export function createVoiceTool(deps) {
       rate: { type: 'number', description: '语速 0.5~2.0（1.0 正常，<1 更慢）。表现慵懒/犹豫就调低，催人或兴奋就调高；留空 = 用配置默认' },
       pitch: { type: 'number', description: '音调 0.5~2.0（1.0 正常，<1 更低更沉）。留空 = 用配置默认' },
       volume: { type: 'number', description: '音量 0~100（默认 50）。留空 = 用配置默认' },
-      message_type: { type: 'string', description: 'group 或 private（默认按当前会话推断）' },
-      target_id: { type: 'string', description: '群号或 QQ 号（默认当前会话）' },
     },
     output: {
       schema: { type: 'json' },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
     },
     /**
-     * @param {{text?: string, message_type?: string, target_id?: string}} args
+     * @param {{text?: string, voice?: string, seed?: number, style?: string, rate?: number, pitch?: number, volume?: number}} args
      * @param {{agent?: any, signal?: AbortSignal}} exec
      */
     async execute(args, exec) {
       const cfg = deps.getConfig();
 
-      // 1) 开关与模式：关着就明确说关着，别让模型以为是它用错了参数。
+      // 1) 开关：关着就明确说关着，别让模型以为是它用错了参数。
       if (cfg.enabled !== true) {
         return { ok: false, error: '语音功能未启用：到「插件 → QQ 语音回复」打开总开关（默认关闭）' };
-      }
-      if (cfg.mode === 'off') {
-        return { ok: false, error: '语音功能当前是 off 模式：把 mode 改成 manual 才能用' };
       }
 
       const rawText = typeof args?.text === 'string' ? args.text.trim() : '';
@@ -212,45 +243,21 @@ export function createVoiceTool(deps) {
 
       // 2) 发言人：解析不到就拒（不做宽松猜测）。
       const speaker = parseSpeaker(lastUserText(exec?.agent));
-      if (speaker.ok !== true) return { ok: false, error: speaker.error };
-
-      // 3) 目标：默认按当前会话推断，允许显式指定。
-      const explicitType = args?.message_type === 'group' || args?.message_type === 'private' ? args.message_type : '';
-      const targetType = explicitType !== '' ? explicitType : speaker.scope;
-      const explicitTarget = typeof args?.target_id === 'string' ? args.target_id.trim() : '';
-      const targetId = explicitTarget !== '' ? explicitTarget
-        : (targetType === 'group' ? speaker.groupId : speaker.userId);
-
-      // 4) 策略与权限：读 qq-bot 的白名单/拥有者名单来兜底。
-      const policy = (() => {
-        const text = readProfile(cfg.profilePath);
-        if (typeof text !== 'string' || text.trim() === '') return { ok: false, error: `读不到 ${cfg.profilePath}` };
-        return readPolicyFromText(text);
-      })();
-      const allowed = checkTarget({
-        speaker,
-        policy,
-        targetType,
-        targetId,
-        allowGroups: cfg.allowGroups,
-        ownerOnly: cfg.ownerOnly,
-      });
+      const allowed = checkOwner({ speaker, ownerOnly: cfg.ownerOnly });
       if (allowed.ok !== true) return { ok: false, error: allowed.error };
 
-      // 5) 节流：放在合成之前——被限流时不该先花掉一次 TTS 调用。
+      // 3) 节流：放在合成之前——被限流时不该先花掉一次 TTS 调用。
       const gate = deps.throttle.check();
       if (gate.ok !== true) return { ok: false, error: gate.error, retryAfterSec: gate.retryAfterSec };
 
-      // 6) 文本截断（如实告知，模型才知道自己说多了）。
+      // 4) 文本截断（如实告知，模型才知道自己说多了）。
       const { text, truncated, originalChars } = truncateText(rawText, cfg.maxChars);
 
-      // 6.5) 音色 / 种子 / 语气：这三项**允许模型自己决定**，留空则走配置默认。
-      //      音色在目录非空时只认目录里的 id 或名字——模型编 id 会拿到可读拒绝，而不是一次 400。
+      // 5) 音色 / 种子 / 语气：这三项**允许模型自己决定**，留空则走配置默认。
       const pickedVoice = resolveVoice(cfg, args?.voice);
       if (pickedVoice.ok !== true) return { ok: false, error: pickedVoice.error };
       const pickedSeed = resolveSeed(cfg, args?.seed, random);
       const instruction = typeof args?.style === 'string' ? args.style.trim() : '';
-      // 语气三参数：工具传值 > 配置默认 > 不传（服务端默认）。越界夹取并记进 notes。
       const pickedRate = resolveTone('rate', args?.rate, cfg.defaultRate, RATE_RANGE);
       const pickedPitch = resolveTone('pitch', args?.pitch, cfg.defaultPitch, PITCH_RANGE);
       const pickedVolume = resolveTone('volume', args?.volume, cfg.defaultVolume, VOLUME_RANGE);
@@ -260,7 +267,7 @@ export function createVoiceTool(deps) {
         if (typeof item.note === 'string' && item.note !== '') notes.push(item.note);
       }
 
-      // 7) 合成 → 下载 → 发送
+      // 6) 合成 → 下载
       const apiKey = resolveApiKey(cfg);
       const audio = await synth({
         baseUrl: cfg.ttsBaseUrl,
@@ -283,24 +290,28 @@ export function createVoiceTool(deps) {
       const loaded = await load(audio, { timeoutMs: Math.min(cfg.timeoutMs, 30000), signal: exec?.signal });
       if (loaded.ok !== true) return { ok: false, error: loaded.error };
 
+      // 7) 落盘：目录不存在就建；文件名带时间戳，避免覆盖。
       const bytes = Buffer.from(loaded.bytes);
-      const sender = deps.senderFor(cfg);
-      const sent = await sender.sendRecord({
-        messageType: targetType,
-        targetId,
-        audioBase64: bytes.toString('base64'),
-        signal: exec?.signal,
-      });
-      if (sent.ok !== true) return { ok: false, error: sent.error };
+      const ext = VOICE_EXTS.includes(`.${String(cfg.format).toLowerCase()}`) ? `.${String(cfg.format).toLowerCase()}` : '.wav';
+      const outDir = cfg.outDir;
+      let file;
+      try {
+        fs.mkdirSync(outDir, { recursive: true });
+        file = path.join(outDir, `qqvoice-${now()}${ext}`);
+        fs.writeFileSync(file, bytes);
+      } catch (error) {
+        return { ok: false, error: `写音频文件失败：${error instanceof Error ? error.message : String(error)}` };
+      }
 
+      const removed = pruneOutputs(outDir, cfg.keepFiles);
       deps.throttle.record();
       const stats = deps.throttle.stats();
+
       return {
         ok: true,
-        sent: true,
-        target: { type: targetType, id: targetId },
+        path: file,
         bytes: bytes.length,
-        seconds: Math.round((bytes.length / (16000 * 2)) * 10) / 10,
+        seconds: audioSeconds(bytes),
         chars: text.length,
         truncated,
         // 把「这次到底用了什么」告诉模型：它下次才知道换哪个参数会有什么效果。
@@ -315,15 +326,17 @@ export function createVoiceTool(deps) {
         // 被夹取时如实说明：模型下次才知道自己给的值不合法
         ...(notes.length === 0 ? {} : { notes }),
         ...(truncated ? { note: `原文本 ${originalChars} 字，已截断到 ${cfg.maxChars} 字` } : {}),
+        ...(removed > 0 ? { pruned: removed } : {}),
         remaining: stats.remaining === Infinity ? '不限' : stats.remaining,
+        // 一句话把下一步说死，否则模型会以为已经发出去了。
+        next: `调用 qqbot_send_file，path 传 ${file}`,
       };
     },
   };
 }
 
 /**
- * 注册工具：宿主 tools 服务的取法在 0.2.x 里有两种形态，这里都覆盖
- * （与 dsh-qq-bot 的 registerTool 同一套写法，实测可用）。
+ * 注册工具：宿主 tools 服务的取法在 0.2.x 里有两种形态，这里都覆盖。
  *
  * @param {any} ctx
  * @param {() => any} make 每次调用返回新的工具定义（restrict/registrar 可能重建）
@@ -357,30 +370,8 @@ export function apply(ctx, rawConfig) {
 
   // 节流器只造一次（限额每次现取），这样热改配置不会把已用额度清零。
   const throttle = createThrottle({ limits: () => current() });
+  const tool = createVoiceTool({ getConfig: current, throttle });
 
-  /** 连接池：只有一个发送器，按配置重建（wsUrl/token 变了才重建）。 */
-  let sender = null;
-  let senderKey = '';
-  /** @param {ReturnType<typeof readConfig>} cfg */
-  const senderFor = (cfg) => {
-    const key = `${cfg.wsUrl}\u0000${cfg.accessToken}\u0000${cfg.idleCloseMs}`;
-    if (sender !== null && senderKey === key) return sender;
-    if (sender !== null) sender.close();
-    sender = new OneBotSender({
-      wsUrl: cfg.wsUrl,
-      accessToken: cfg.accessToken,
-      timeoutMs: Math.min(cfg.timeoutMs, 30000),
-      idleCloseMs: cfg.idleCloseMs,
-      logger: ctx.logger,
-    });
-    senderKey = key;
-    return sender;
-  };
-
-  const tool = createVoiceTool({ getConfig: current, throttle, senderFor });
-
-  // 动态 import defineTool：宿主没装 dsh-tools 时本插件不该整个装不上，
-  // 但要留下一条能看懂的日志（否则就是"工具不见了"却查不到原因）。
   void (async () => {
     let defineTool;
     try {
@@ -395,12 +386,7 @@ export function apply(ctx, rawConfig) {
     });
     const cfg = current();
     ctx.logger?.info?.(cfg.enabled === true
-      ? `[dsh-qq-voice] ${TOOL_NAME} 已注册（mode=${cfg.mode}，模型 ${cfg.ttsModel}，每小时 ${cfg.maxPerHour} 条）`
-      : `[dsh-qq-voice] 已加载但未启用（enabled=false）；到设置页打开并填 DashScope key 后生效`);
+      ? `[dsh-qq-voice] ${TOOL_NAME} 已注册（模型 ${cfg.ttsModel}，产物目录 ${cfg.outDir}，每小时 ${cfg.maxPerHour} 条）`
+      : `[dsh-qq-voice] 已加载但未启用（enabled=false）；到设置页打开并填 key 后生效`);
   })();
-
-  // 插件卸载时断开我们那条 WS，别让 NapCat 侧留僵尸连接。
-  ctx.effect(() => () => {
-    if (sender !== null) { sender.close(); sender = null; }
-  });
 }

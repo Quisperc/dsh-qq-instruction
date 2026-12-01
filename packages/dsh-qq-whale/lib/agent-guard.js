@@ -23,6 +23,7 @@
  */
 
 import { DEFAULT_ALLOW, isRestrictionActive, readConfig, wantsHide } from './config.js';
+import { attachSessionToWorkspace } from './workspace-group.js';
 
 
 // 便于测试与外部复用：白名单只此一份，不另抄。
@@ -48,13 +49,9 @@ export function isQqAgent(agent) {
   const session = agent.session !== null && agent.session !== undefined ? agent.session : undefined;
   // preset 挂在 **session.header**（dsh-session 的 SessionHeader），不是 session.meta。
   // 2026-12-01 实测：写成 session.meta 会一直拿到 undefined，守卫永远不装，QQ 会话拿到 46 个工具。
+  // 旧 OneBot 时代的 `qqbot-*` 前缀判据已删除（不再兼容旧协议）。
   const header = session !== undefined && session !== null ? session.header : undefined;
-  const preset = (header !== undefined && header !== null ? header.agentPreset : undefined)
-    ?? (session !== undefined && session !== null && session.meta !== undefined && session.meta !== null ? session.meta.agentPreset : undefined);
-  if (preset === QQ_PRESET) return true;
-  // 残留：老的 OneBot 会话（id 形如 qqbot-…）重建时仍需受管。
-  const ids = [agent.id, session !== undefined && session !== null ? session.id : undefined];
-  return ids.some((id) => typeof id === 'string' && /^qqbot-/.test(id));
+  return (header !== undefined && header !== null ? header.agentPreset : undefined) === QQ_PRESET;
 }
 
 /**
@@ -294,6 +291,9 @@ export function installAgentGuard(ctx, options = {}) {
       }
 
       if (wantsHide(cfg)) hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
+
+      // 归组是体验性能力：不 await、失败只记日志，绝不影响会话创建。
+      void attachSessionToWorkspace(ctx, agent, ctx.logger);
     };
 
     ctx.on('agent/created', (payload) => {
