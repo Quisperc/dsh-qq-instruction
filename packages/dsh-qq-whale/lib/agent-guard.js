@@ -44,11 +44,15 @@ const QQ_PRESET = 'qq';
  */
 export function isQqAgent(agent) {
   if (agent === null || agent === undefined) return false;
-  const meta = agent.session !== null && agent.session !== undefined ? agent.session.meta : undefined;
-  const preset = meta !== null && meta !== undefined ? meta.agentPreset : undefined;
+  const session = agent.session !== null && agent.session !== undefined ? agent.session : undefined;
+  // preset 挂在 **session.header**（dsh-session 的 SessionHeader），不是 session.meta。
+  // 2026-12-01 实测：写成 session.meta 会一直拿到 undefined，守卫永远不装，QQ 会话拿到 46 个工具。
+  const header = session !== undefined && session !== null ? session.header : undefined;
+  const preset = (header !== undefined && header !== null ? header.agentPreset : undefined)
+    ?? (session !== undefined && session !== null && session.meta !== undefined && session.meta !== null ? session.meta.agentPreset : undefined);
   if (preset === QQ_PRESET) return true;
-  // 兼容残留：老的 OneBot 会话（id 形如 qqbot-…）在库里还存在，重建时仍需受管。
-  const ids = [agent.id, agent.session !== null && agent.session !== undefined ? agent.session.id : undefined];
+  // 残留：老的 OneBot 会话（id 形如 qqbot-…）重建时仍需受管。
+  const ids = [agent.id, session !== undefined && session !== null ? session.id : undefined];
   return ids.some((id) => typeof id === 'string' && /^qqbot-/.test(id));
 }
 
