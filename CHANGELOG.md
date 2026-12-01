@@ -4,6 +4,19 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [1.41.1] - 2026-12-02（真机验收修两处）
+
+### Fixed — dsh-qq-voice 0.4.1
+- `lastUserText` 判据改为 **`data.source.kind === user`**：官方协议的消息 id 是普通 UUID，
+  旧的 `qqmsg-` 前缀判据失效 → `qq_voice` 一直报「拿不到当前消息，无法确认发言人」
+- `ownerOnly` 改为**条件执行**：默认 false 时不再要求解析发言人（官方消息头无身份字段），
+  准入交给官方插件的 OpenID 白名单
+
+### Fixed — dsh-qq-whale 0.15.1
+- 归组不再预读 `workspace.sessionIds`：那是按 header 索引过滤的 getter，会话未登记时会
+  误导性地跳过 attach；幂等交给 `attachSession` 自身
+- 明确保留 hide 与 attach 的调用点（调试 trace 清理时以行为单位删，误删过一次）
+
 ## [1.41.0] - 2026-12-02（官方 QQ Bot 协议落地：文档重写 + 语音改造 + 清理旧通道）
 
 ### Changed — 文档

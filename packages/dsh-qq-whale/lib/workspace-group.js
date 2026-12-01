@@ -59,9 +59,9 @@ export async function attachSessionToWorkspace(ctx, agent, logger) {
     const want = normalize(cwd);
     const workspaces = registry.list();
     const target = workspaces.find((w) => normalize(w.path) === want);
-    if (target === undefined) return false;
-    // 幂等：已经在组里就别再写一次（attach 内部也会判，但先挡掉能少一次持久化）
-    if (Array.isArray(target.sessionIds) && target.sessionIds.includes(sessionId)) return false;
+    // 幂等交给 attachSession 自己判（它对已在组内的会话是 no-op）。
+    // 不要在这里先读 target.sessionIds 挡一次：那是个按 header 索引过滤的 getter，
+    // 会话还没登记时可能给出误导结果，直接把 attach 跳过（2026-12-02 踩到）。
 
     await target.attachSession(sessionId);
     try {

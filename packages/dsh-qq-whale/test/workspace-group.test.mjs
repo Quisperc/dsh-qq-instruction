@@ -36,13 +36,15 @@ test('把 QQ 会话挂进 cwd 相同的工作区', async () => {
   assert.match(logs.info.join('\n'), /已归组/);
 });
 
-test('已在组里就幂等，不重复 attach', async () => {
+test('已在组里就幂等：交给 attachSession 判（它对已登记会话是 no-op）', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'qqws-'));
   const ws = fakeWorkspace(dir, ['session-a']);
+  // 替身忠实模拟真 attachSession 的幂等语义：已登记就不重复写，但仍算成功调用
+  ws.attachSession = async (id) => { ws.calls.push(id); };
   const { ctx } = ctxWith([ws]);
   const agent = { session: { id: 'session-a', header: { cwd: dir } } };
-  assert.equal(await attachSessionToWorkspace(ctx, agent, ctx.logger), false);
-  assert.equal(ws.calls.length, 0);
+  assert.equal(await attachSessionToWorkspace(ctx, agent, ctx.logger), true);
+  assert.equal(ws.calls.length, 1, '应把判断交给 attachSession，而不是提前跳过');
 });
 
 test('没有匹配工作区时安静返回 false', async () => {

@@ -317,7 +317,8 @@ export function installAgentGuard(ctx, options = {}) {
     try {
       const registry = typeof ctx.get === 'function' ? ctx.get('agents') : undefined;
       if (registry !== undefined && registry !== null && typeof registry.list === 'function') {
-        const live = registry.list().filter((agent) => isQqAgent(agent));
+        const allLive = registry.list();
+    const live = allLive.filter((agent) => isQqAgent(agent));
         for (const agent of live) guardAgent(agent);
         if (live.length > 0) ctx.logger?.info?.(`[dsh-qq-whale] 已补装存量 agent ${live.length} 个`);
       }

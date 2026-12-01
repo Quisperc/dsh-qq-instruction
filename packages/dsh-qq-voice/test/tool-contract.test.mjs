@@ -48,7 +48,7 @@ function agentWith(text) {
     session: {
       snapshotEvents: () => [
         { type: 'turn/start' },
-        { type: 'user/message', data: { content: [{ type: 'text', text }] } },
+        { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } },
         { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '好' }] } } },
       ],
     },
@@ -253,16 +253,16 @@ test('lastUserText：跳过 time-context 的 pseudo-user 消息', () => {
   const agent = {
     session: {
       snapshotEvents: () => [
-        { type: 'user/message', data: { id: 'qqmsg-mwgs4jmc-1-9j5pcg', content: [{ type: 'text', text: OWNER_TEXT }] } },
+        { type: 'user/message', data: { id: '2bceb74f-dfbb', source: { kind: 'user' }, content: [{ type: 'text', text: OWNER_TEXT }] } },
         { type: 'assistant/message', data: { message: { content: [] } } },
-        { type: 'user/message', data: { id: 'time-context-1', content: [{ type: 'text', text: 'Time sampled while preparing turn 20, step 1: 2026-11-15T03:00:00+08:00[Asia/Shanghai]' }] } },
+        { type: 'user/message', data: { id: '68524bf3-2826', source: { kind: 'time-context' }, content: [{ type: 'text', text: 'Time sampled while preparing turn 20, step 1: 2026-11-15T03:00:00+08:00[Asia/Shanghai]' }] } },
       ],
     },
   };
   assert.equal(lastUserText(agent), OWNER_TEXT, '应回看并取到真正的 QQ 消息');
 
   const onlyTime = {
-    session: { snapshotEvents: () => [{ type: 'user/message', data: { content: [{ type: 'text', text: 'Time sampled while preparing turn 1' }] } }] },
+    session: { snapshotEvents: () => [{ type: 'user/message', data: { source: { kind: 'time-context' }, content: [{ type: 'text', text: 'Time sampled while preparing turn 1' }] } }] },
   };
   assert.equal(lastUserText(onlyTime), '');
 });

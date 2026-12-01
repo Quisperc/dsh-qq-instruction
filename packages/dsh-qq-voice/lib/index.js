@@ -52,22 +52,28 @@ export function lastUserText(agent) {
     const events = typeof session.snapshotEvents === 'function'
       ? session.snapshotEvents()
       : (Array.isArray(session.events) ? session.events : []);
-    let scanned = 0;
-    for (let i = events.length - 1; i >= 0 && scanned < 20; i -= 1) {
+    /**
+     * 只认「真正的用户消息」——判据是 \`data.source.kind === 'user'\`。
+     *
+     * DSH 每轮都会往会话里插好几条 user 角色的注入消息（time-context 的
+     * "Time sampled while preparing turn N…"、runtime-context、agent-instructions），
+     * 它们的 source.kind 分别是 time-context / runtime-context / agent-instructions。
+     * 真消息才是 source.kind === 'user'。
+     *
+     * 2026-12-02 实测：官方协议下消息 id 是普通 UUID（没有 \`qqmsg-\` 前缀），
+     * 旧 OneBot 时代按 id 前缀挑消息的判据在这里完全失效——这正是「拿不到当前
+     * 消息，无法确认发言人」的根因。
+     */
+    for (let i = events.length - 1; i >= 0; i -= 1) {
       const event = events[i];
       if (event?.type !== 'user/message') continue;
-      scanned += 1;
-      // user/message 的 data 就是消息本身（其它类型才是 data.message）。
+      if (event.data?.source?.kind !== 'user') continue;
       const content = event.data?.content;
-      if (!Array.isArray(content)) continue;
-      const text = content
+      if (!Array.isArray(content)) return '';
+      return content
         .filter((block) => block?.type === 'text' && typeof block.text === 'string')
         .map((block) => block.text)
         .join('');
-      const id = typeof event.data?.id === 'string' ? event.data.id : '';
-      // 注意：不要用 \b——JS 的 \w 只含 ASCII，中文后面接空格/标点时 "\b" 永远不成立。
-      const looksQq = id.startsWith('qqmsg-') || /^\[QQ(群|私聊)/.test(text) || /^\[[^\[\]]{1,40}?\s*\([A-Za-z0-9_-]{16,}\)\]/.test(text);
-      if (looksQq) return text;
     }
     return '';
   } catch {
@@ -241,10 +247,15 @@ export function createVoiceTool(deps) {
       const rawText = typeof args?.text === 'string' ? args.text.trim() : '';
       if (rawText === '') return { ok: false, error: 'text 不能为空' };
 
-      // 2) 发言人：解析不到就拒（不做宽松猜测）。
-      const speaker = parseSpeaker(lastUserText(exec?.agent));
-      const allowed = checkOwner({ speaker, ownerOnly: cfg.ownerOnly });
-      if (allowed.ok !== true) return { ok: false, error: allowed.error };
+      // 2) 发言人：只在 ownerOnly 开启时校验。
+      //    官方协议的消息头（私聊无前缀、群聊只有 [昵称 (openid)]）不含「身份」字段，
+      //    所以 ownerOnly=true 时应明确拒绝（而不是猜测放行）；ownerOnly=false 时
+      //    准入交给官方插件的 OpenID 白名单（access.c2cAllow / groupAllow）。
+      if (cfg.ownerOnly === true) {
+        const speaker = parseSpeaker(lastUserText(exec?.agent));
+        const allowed = checkOwner({ speaker, ownerOnly: true });
+        if (allowed.ok !== true) return { ok: false, error: allowed.error };
+      }
 
       // 3) 节流：放在合成之前——被限流时不该先花掉一次 TTS 调用。
       const gate = deps.throttle.check();
