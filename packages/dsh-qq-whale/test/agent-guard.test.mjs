@@ -276,3 +276,12 @@ test('installAgentGuard：重载时补装存量 QQ agent，卸载时撤掉 guard
   for (const fn of effects) { const d = fn(); if (typeof d === 'function') d(); }
   assert.equal(qqRemoved, 1, '卸载后 guard 应被撤掉');
 });
+
+test('isQqAgent：官方协议下按 preset=qq 识别（会话 id 是 session-<uuid>）', () => {
+  // 2026-12-01 换协议：官方插件铸造 session-<uuid>，无 qqbot- 前缀。
+  assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc', meta: { agentPreset: 'qq' } } }), true);
+  assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc', meta: { agentPreset: 'standard' } } }), false);
+  assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc' } }), false, '无 meta 不认');
+  // 残留的老 OneBot 会话仍受管
+  assert.equal(isQqAgent({ id: 'qqbot-private-1' }), true);
+});

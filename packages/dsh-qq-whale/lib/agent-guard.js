@@ -27,8 +27,15 @@ import { DEFAULT_ALLOW, isRestrictionActive, readConfig, wantsHide } from './con
 // 便于测试与外部复用：白名单只此一份，不另抄。
 export { DEFAULT_ALLOW };
 
-/** QQ 会话的 id 前缀（`dsh-qq-bot` 用 `qqbot-<scope>`；会话被删后重建会带 `-r<hash>`）。 */
-const QQ_SESSION_PATTERN = /^qqbot-/;
+/**
+ * 判定「这是 QQ 会话」的标识。
+ *
+ * 2026-12-01 换协议后改用 **preset**：官方插件 `@tencent-connect/dsh-qqbot` 铸的会话 id 是
+ * `session-<uuid>`（`lib/session/session-id.js`，对齐宿主约定），**不再有 `qqbot-` 前缀**。
+ * 旧前缀判据在新协议下必然失效，后果是 QQ 会话拿到全量工具面（bash/subagent/workflow）。
+ * 因此把官方插件的 `config.preset` 设为 `qq`，以 `agent.session.meta.agentPreset === 'qq'` 作为唯一标识。
+ */
+const QQ_PRESET = 'qq';
 
 /**
  * 判断一个 agent 是否属于 QQ 通道。
@@ -37,8 +44,12 @@ const QQ_SESSION_PATTERN = /^qqbot-/;
  */
 export function isQqAgent(agent) {
   if (agent === null || agent === undefined) return false;
+  const meta = agent.session !== null && agent.session !== undefined ? agent.session.meta : undefined;
+  const preset = meta !== null && meta !== undefined ? meta.agentPreset : undefined;
+  if (preset === QQ_PRESET) return true;
+  // 兼容残留：老的 OneBot 会话（id 形如 qqbot-…）在库里还存在，重建时仍需受管。
   const ids = [agent.id, agent.session !== null && agent.session !== undefined ? agent.session.id : undefined];
-  return ids.some((id) => typeof id === 'string' && QQ_SESSION_PATTERN.test(id));
+  return ids.some((id) => typeof id === 'string' && /^qqbot-/.test(id));
 }
 
 /**
