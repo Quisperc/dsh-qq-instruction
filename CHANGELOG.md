@@ -10,6 +10,7 @@
 - whale preset `qq` 加回 `@deepseek-ai/dsh-tool-web`（`fetch: true`、`searchTimeoutMs: 60000`）→ **工具面 16 → 18 项**（`web_search` / `web_fetch`）
 - 新增 **ADR-016**（修订 ADR-010「显式裁掉联网」的结论），记录动机（用户原话「开启联网功能，不然每次玩梗鱼都不会」）、代价与生效方式
 - 文档同步：`tool-surface.md`（16→18，补联网行）、`whale-guard.md` 附录 A（补两条 scoped 工具）、`qqbot-config.md` 需求映射（加「会查梗」）
+- `verify:official` 新增「联网工具在位」断言；会话尚未跑回合时工具面两项改为 **skip**（不再误报失败）；最新会话改为按 mtime 且优先带 `request/header` 的
 
 ### Changed — dsh-qq-whale 0.17.0
 - preset 行：`tool-ask-user` / `tool-todo` / **`tool-web`**

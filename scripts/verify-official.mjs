@@ -15,7 +15,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { zstdDecompressSync } from 'node:zlib';
@@ -40,6 +40,8 @@ const quiet = args.has('--quiet');
 /** @type {{name: string, ok: boolean, detail: string, hint?: string}[]} */
 const results = [];
 const check = (name, ok, detail, hint) => results.push({ name, ok, detail, hint });
+/** 跳过（条件还不满足，不算失败）：例如还没有跑过回合的会话。 */
+const skip = (name, detail, hint) => results.push({ name, ok: true, skipped: true, detail, hint });
 
 /** 跑 dsh --dump-config，返回合并后的 YAML 文本（失败则 null）。 */
 function dumpConfig() {
@@ -126,8 +128,14 @@ try {
     .filter((n) => n.startsWith('session-'))
     .map((n) => ({ n, file: join(sessionsRoot, n, 'session.v4.jsonl.zstd') }))
     .filter((x) => existsSync(x.file));
-  dirs.sort((a, b) => readFileSync(b.file).length - readFileSync(a.file).length);
-  latest = dirs[0] ?? null;
+  // 先按 mtime 倒序；再优先选「跑过回合」的会话（空会话没有 request/header，会误导断言）
+  dirs.sort((a, b) => statSync(b.file).mtimeMs - statSync(a.file).mtimeMs);
+  const withTurns = dirs.filter((d) => {
+    try { return zstdDecompressSync(readFileSync(d.file)).toString('utf8').includes('"turn/start"'); } catch { return false; }
+  });
+  if (withTurns.length > 0) dirs.splice(0, dirs.length, ...withTurns, ...dirs.filter((d) => !withTurns.includes(d)));
+  // 断言要用「真有 request/header 的会话」：空会话或旧格式会话会把断言误判成失败
+  latest = dirs.find((d) => readSessionEvents(d.file).some((e) => e.type === 'request/header')) ?? dirs[0] ?? null;
 } catch {
   latest = null;
 }
@@ -143,16 +151,25 @@ if (latest === null) {
   const headers = events.filter((e) => e.type === 'request/header');
   const last = headers[headers.length - 1];
   const names = (last?.data?.header?.tools ?? []).map((t) => t.name);
-  const missingCore = CORE_TOOLS.filter((n) => !names.includes(n));
-  check('工具面包含核心工具', names.length > 0 && missingCore.length === 0,
-    names.length === 0 ? '还没有 request/header（会话没跑过回合）'
-      : `${names.length} 个工具${missingCore.length ? `，缺 ${missingCore.join(',')}` : ''}`,
-    '缺核心 = preset 的 plugins 配错（见 ADR-015）');
+  if (names.length === 0) {
+    // 还没有跑过回合的会话：工具面无从判断，跳过而不是误报失败
+    skip('工具面包含核心工具', '该会话还没有 request/header（发一条消息后重新运行）');
+    skip('工具面已收窄', '同上');
+  } else {
+    const missingCore = CORE_TOOLS.filter((n) => !names.includes(n));
+    check('工具面包含核心工具', missingCore.length === 0,
+      `${names.length} 个工具${missingCore.length ? `，缺 ${missingCore.join(',')}` : ''}`,
+      '缺核心 = preset 的 plugins 配错（见 ADR-015）');
 
-  const leaked = FORBIDDEN_TOOLS.filter((n) => names.includes(n));
-  check('工具面已收窄', names.length > 0 && leaked.length === 0,
-    leaked.length === 0 ? `未暴露重型工具（共 ${names.length} 项）` : `仍暴露：${leaked.join(', ')}`,
-    '看 whale 的 deny 是否生效、assistant 是否用旧 agent（重载 whale 触发 hideNow）');
+    const leaked = FORBIDDEN_TOOLS.filter((n) => names.includes(n));
+    check('工具面已收窄', leaked.length === 0,
+      leaked.length === 0 ? `未暴露重型工具（共 ${names.length} 项）` : `仍暴露：${leaked.join(', ')}`,
+      '看 whale 的 deny 是否生效、assistant 是否用旧 agent（重载 whale 触发 hideNow）');
+
+    const hasWeb = names.includes('web_search') && names.includes('web_fetch');
+    check('联网工具在位', hasWeb, hasWeb ? 'web_search / web_fetch' : '缺 web_search/web_fetch',
+      'ADR-016：preset 的 tool-web 行 + 重建会话');
+  }
 }
 
 // ---------------------------------------------------------------- 7) 配置耦合约束
@@ -195,7 +212,7 @@ if (asJson) {
 } else {
   for (const r of results) {
     if (quiet && r.ok) continue;
-    const mark = r.ok ? '✓' : '✗';
+    const mark = r.skipped ? '—' : (r.ok ? '✓' : '✗');
     process.stdout.write(`${mark} ${r.name}：${r.detail}\n`);
     if (!r.ok && r.hint) process.stdout.write(`   ↳ ${r.hint}\n`);
   }
