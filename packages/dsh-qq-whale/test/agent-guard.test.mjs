@@ -19,7 +19,12 @@ function fakeAgent(id, options = {}) {
           // 忠实模拟官方语义：guard() 返回移除该 guard 的 disposer
           ...(options.noGuard ? {} : { guard: (fn) => { guards.push(fn); return () => { const i = guards.indexOf(fn); if (i >= 0) guards.splice(i, 1); }; } }),
           ...(options.noRestrict ? {} : { restrict: (filter) => restricts.push(filter) }),
-          definitions: () => defs.map((n) => ({ name: n })),
+          // 官方语义：definitions(scope) = 该 agent 可见全集；definitions() = 仅全局注册。
+          definitions: (scope) => {
+            const globals = options.globalDefs ?? [];
+            const names = scope === undefined ? globals : [...defs, ...globals];
+            return names.map((n) => ({ name: n }));
+          },
         };
       },
       on: (event, fn) => {
@@ -72,29 +77,43 @@ test('installGuard：guard 抛错不外泄', () => {
 });
 
 // ---------------------------------------------------------------- hideTools
-test('hideTools：白名单齐全时按名单隐藏其它工具', () => {
-  const names = [...DEFAULT_ALLOW, 'bash', 'terminal_open', 'gh_repo'];
+test('hideTools：只 deny 全局工具（scoped 注册遮不掉，也不该遮）', () => {
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
+  const globals = ['memory_search', 'memory_read', 'memory_remember', 'memory_update', 'memory_project',
+    'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'qq_voice',
+    'bash', 'terminal_open', 'gh_repo'];
   let filter = null;
   const agent = {
     id: 'qqbot-1',
-    ctx: { get: () => ({ definitions: () => names.map((n) => ({ name: n })), restrict: (f) => { filter = f; } }) },
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
+        restrict: (f) => { filter = f; },
+      }),
+    },
   };
-  const result = hideTools(agent);
+  const result = hideTools(agent, DEFAULT_ALLOW);
   assert.equal(result.ok, true);
-  assert.equal(result.hidden, 3);
-  assert.deepEqual([...filter.allow].sort(), [...DEFAULT_ALLOW].sort());
+  assert.equal(result.hidden, 3, '只该 deny 全局里的 bash/terminal_open/gh_repo');
+  assert.deepEqual([...filter.deny].sort(), ['bash', 'gh_repo', 'terminal_open']);
+  assert.equal('allow' in filter, false, '不要用 allow：未知/未注册名字会让 restrict 抛错');
 });
 
-test('hideTools：白名单未注册齐全时跳过（绝不缩表）', () => {
+test('hideTools：preset 缺核心工具时不动手（那是 preset 配错，遮也没用）', () => {
   let called = false;
   const agent = {
     id: 'qqbot-1',
-    ctx: { get: () => ({ definitions: () => [{ name: 'read' }], restrict: () => { called = true; } }) },
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? [] : [{ name: 'read' }]),
+        restrict: () => { called = true; },
+      }),
+    },
   };
   const result = hideTools(agent);
   assert.equal(result.ok, false);
-  assert.match(result.reason, /未注册/);
-  assert.equal(called, false, '缺项时不能拿缩水名单去 restrict（2026-11-14 事故）');
+  assert.match(result.reason, /preset 缺少/);
+  assert.equal(called, false);
 });
 
 // ---------------------------------------------------------------- pre-step
@@ -103,11 +122,18 @@ test('hideToolsAtFirstStep：名单不变不重复 restrict，名单变了才重
   let allowNow = [...DEFAULT_ALLOW];
   let restricted = 0;
   let handler = null;
-  const names = () => [...allowNow, 'bash'];
+  // preset 提供核心 scoped 工具；再放一个全局的 bash 供 deny
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
+  const globalsFor = () => ['memory_search', 'memory_read', 'memory_remember', 'memory_update',
+    'memory_project', 'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'qq_voice', 'bash']
+    .filter((n) => n !== 'qq_voice' || allowNow.includes('qq_voice'));
   const agent = {
     id: 'qqbot-1',
     ctx: {
-      get: () => ({ definitions: () => names().map((n) => ({ name: n })), restrict: () => { restricted += 1; } }),
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? globalsFor() : [...scoped, ...globalsFor()]).map((n) => ({ name: n })),
+        restrict: () => { restricted += 1; },
+      }),
       on: (event, fn) => {
         if (event === 'agent/pre-step') handler = fn;
         return () => {};
@@ -294,10 +320,15 @@ test('isQqAgent：官方协议下按 preset=qq 识别（会话 id 是 session-<u
 
 test('可选工具缺失时自动降级，不让收窄整体失效', async () => {
   // 卸载 dsh-qq-voice 后 qq_voice 不再注册：以前「一项缺失就整体跳过」→ 收窄静默失效。
-  const { agent } = fakeAgent('session-opt-1', { defs: [...CORE_ALLOW, 'bash'] });
-  const result = hideTools(agent, [...CORE_ALLOW, 'qq_voice']);
+  const { agent } = fakeAgent('session-opt-1', {
+    defs: ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'],
+    globalDefs: ['memory_search', 'memory_read', 'memory_remember', 'memory_update', 'memory_project',
+      'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'bash'],
+  });
+  const result = hideTools(agent, DEFAULT_ALLOW);
   assert.equal(result.ok, true, '核心齐全、可选缺失时应仍然收窄');
-  assert.deepEqual(result.dropped, ['qq_voice'], '缺的可选工具要如实报告');
+  assert.equal(result.denied.includes('bash'), true);
+  assert.equal(result.denied.includes('qq_voice'), false, '没注册的可选工具不该进 deny');
 });
 
 test('核心工具缺失时拒绝动手（宁可不动也不削成残废）', async () => {

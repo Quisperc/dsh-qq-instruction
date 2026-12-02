@@ -18,7 +18,8 @@
 | [ADR-011](./ADR-011-host-provide-and-activation-tests.md) | host 半必须 `ctx.provide` 注册服务；「能激活」要进测试 | ✅ 有效 |
 | [ADR-012](./ADR-012-whale-preset-only.md) | whale 收窄为「只提供 preset」，删掉人格配置面/设置页/导出 | ⚠️ **被 v0.11+ 扩展**：现在除了 preset，还负责**工具收窄**（guard/restrict）与**设置页配置**（现为两项：`mode` / `allowTools`）；「不碰别人配置」「不改人格」这两条边界仍有效 |
 | [ADR-013](./ADR-013-voice-tts-stt-route.md) | 语音（TTS/STT）的实现路线与协议评估：qq-bot 入站丢音频、出站无入口；社区插件均错位（官方协议/浏览器朗读）；TTS 自建只发不收的 WS，STT 等上游 | ✅ **有效** |
-| [ADR-014](./ADR-014-official-qqbot.md) | 从 NapCat/OneBot 转向官方 QQ Bot 协议：官方插件自带 STT 与原生 sendVoice，voice 退役、whale 重写白名单、vault 适配 | ✅ **执行中**（分支 official-bot） |
+| [ADR-014](./ADR-014-official-qqbot.md) | 从 NapCat/OneBot 转向官方 QQ Bot 协议：官方插件自带 STT 与原生 sendVoice，voice 改做 TTS 落盘、whale 重写白名单、vault 待适配 | ✅ **已落地**（2026-12-02） |
+| [ADR-015](./ADR-015-tool-surface-restrict-semantics.md) | `tools.restrict` 只遮**全局**工具，scoped 注册遮不掉 → 收窄改为「preset 控制 scoped + deny 精确遮全局」 | ✅ **有效**（修正 ADR-010/012 的实现方式） |
 
 ---
 
@@ -26,6 +27,10 @@
 
 1. **过期结论仍留着是故意的**：ADR-007 被取代、ADR-003 的自动渲染论断被推翻，正文都没改——它们的价值在于「为什么当时会这么判断、后来怎么被证伪」。要现行结论，看状态列。
 2. **ADR 不是操作手册**：怎么改配置、怎么验证、怎么回滚，一律看 [`../../05-handover/OPERATIONS.md`](../../05-handover/OPERATIONS.md)。
+
+## 已补的缺口
+
+- 工具面收窄的正确实现 → ADR-015（2026-12-02）。
 
 ## 还缺的 ADR（已知）
 

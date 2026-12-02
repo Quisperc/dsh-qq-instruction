@@ -1,6 +1,6 @@
 # QQ 会话的工具面（tool surface）
 
-> 截至 **2026-12-01**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.14.x`。
+> 截至 **2026-12-02**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.16.x`。
 > 本文回答一个问题：**QQ 群/私聊里，那条鱼能用哪些工具？看得见与用得了有什么区别？**
 
 > 🕚 **旧版说明（NapCat/OneBot 时代）已作废**：`qqbot`/`qq_draw`/`qq_sticker`/`qq_voice`/`qq_history`/`qq_websearch` 等工具随旧插件一起移除。若在别处看到 25 项白名单，那是历史记录。
@@ -9,7 +9,12 @@
 
 ## 1. 一句话结论
 
-**白名单 15 项 = 它能执行的 = 它能看见的**（默认 `mode: hide`）。
+**白名单 16 项 = 它能执行的 = 它能看见的**（默认 `mode: hide`）。
+
+> ⚠️ **关键语义（ADR-015）**：`tools.restrict` **只能遮"全局注册"的工具**，遮不掉 agent scope 里的 scoped 注册。
+> 工具面 = **preset 提供的 scoped 工具**（read/write/edit/read_image/ask_user_question/todo_write，由 preset 的 `plugins` 列表决定）
+> + **宿主全局工具**（记忆、QQ 官方、GitHub、终端、会话查询、ralph…，用 deny 精确遮掉白名单外的）。
+> 想减少前者只能改 preset；后者由 whale 的 deny 名单负责。
 执行期由 `tools.guard()` 兜底：白名单外的调用即使被发起也会被拒。
 
 ---
@@ -19,12 +24,13 @@
 | 机制 | 谁装 | 何时生效 | 效果 |
 |---|---|---|---|
 | `tools.guard(fn)` | `dsh-qq-whale` 的 `agent/created` 监听 | agent 一创建就装（并对**存量 agent 补装**） | **执行期拦截**：白名单外的调用返回拒绝文案，不隐藏 schema |
-| `tools.restrict({allow})` | 同上，推迟到 `agent/pre-step` | 每次 pre-step 检查「名单指纹」，变了才重新应用 | **改可见名单**：模型根本看不到白名单外的工具 |
+| `tools.restrict({deny})` | 同上，`agent/created` 立即应用 + 每次 pre-step 按名单指纹校正 | 名单变了先撤旧层再装新层 | **改可见名单**：只遮**全局**工具；scoped 由 preset 决定 |
 
 **为什么要两层**：
 
 - `restrict` 要求**名单里每个名字都已注册**；缺一个就整体跳过（**绝不用缩水名单**，否则会把工具面误删成一两项——2026-11-14 真实事故缩到 8 个）。
-- 换官方协议后，旧白名单里 `qq_draw`/`qq_voice` 等名字已不存在 → 会**一直跳过**、可见面永远是全量（46 个）。所以**改协议必须同步改白名单**。
+- 换官方协议后，旧白名单里 `qq_draw`/`qq_sticker` 等名字已不存在。**2026-12-02 已改为 deny 模式**：只 deny 实际存在的全局工具，缺名字不会导致整体跳过。
+- 白名单分两层：`CORE_ALLOW`（15，缺了就别动手）+ `OPTIONAL_ALLOW`（1，`qq_voice`，缺了自动降级）。
 
 > 实现：`packages/dsh-qq-whale/lib/agent-guard.js`；白名单定义：`lib/config.js` 的 `DEFAULT_ALLOW`。
 
@@ -40,7 +46,7 @@ agent.session.header.agentPreset === 'qq'
 
 ---
 
-## 3. 白名单 15 项（默认值）
+## 3. 白名单 16 项（默认值）
 
 | 分组 | 工具 | 说明 |
 |---|---|---|

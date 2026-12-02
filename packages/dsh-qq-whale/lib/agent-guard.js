@@ -126,83 +126,83 @@ export function installGuard(agent, allow = DEFAULT_ALLOW) {
  * @param {string[]} allow 白名单
  * @returns {{ ok: boolean, hidden?: number, reason?: string }}
  */
+/**
+ * 名单指纹：用来判断「这份名单是否已经应用过」，避免每个回合都重复 restrict。
+ *
+ * @param {readonly string[]} list
+ * @returns {string}
+ */
+function signatureOf(list) {
+  return `${list.length}:${[...list].sort().join(',')}`;
+}
+
 export function hideTools(agent, allow = DEFAULT_ALLOW) {
   const tools = toolsOf(agent);
   if (tools === undefined || tools === null || typeof tools.restrict !== 'function') {
     return { ok: false, reason: '没有 restrict 能力' };
   }
 
-  let known;
-  try {
-    const defs = typeof tools.definitions === 'function' ? tools.definitions() : undefined;
-    if (Array.isArray(defs)) known = new Set(defs.map((d) => d && d.name).filter((n) => typeof n === 'string'));
-  } catch {
-    known = undefined;
-  }
-  if (known === undefined) return { ok: false, reason: '拿不到可见工具清单' };
+  /** 读工具清单：带 scope = 该 agent 能看到的全集；不带 scope = 仅全局注册。 */
+  const namesOf = (scope) => {
+    try {
+      const defs = typeof tools.definitions === 'function' ? tools.definitions(scope) : undefined;
+      if (!Array.isArray(defs)) return undefined;
+      return defs.map((d) => d && d.name).filter((n) => typeof n === 'string');
+    } catch {
+      return undefined;
+    }
+  };
 
-  /** 缺名字要分轻重：CORE 缺 → 不动手；OPTIONAL 缺 → 剔除后继续。 */
-  const missing = allow.filter((n) => !known.has(n));
-  const missingCore = missing.filter((n) => CORE_ALLOW.includes(n));
+  const visible = namesOf(agent);
+  const globalNames = namesOf();
+  if (visible === undefined || globalNames === undefined) return { ok: false, reason: '拿不到工具清单' };
+
+  /**
+   * 官方的 restrict 语义（0.2.2-rc.5 实证）：**只遮全局注册的工具**，
+   * 挂在 agent/preset scope 里的 scoped 注册**遮不掉**（文档原话：
+   * "Restrictions intersect; scoped registrations remain visible"）。
+   *
+   * 所以这里必须分两层判断：
+   *   - preset 提供 scoped 工具（read/write/edit/read_image/ask_user_question/todo_write）
+   *     → 只能靠 preset 的 plugins 列表决定，改不了；缺了就是 preset 配错，要报出来；
+   *   - 宿主提供的全局工具（terminal_* / gh_* / session_* / ralph / memory_* / qqbot_* …）
+   *     → 用 deny 精确遮掉不在白名单里的那些。
+   *
+   * 用 deny 而不是 allow 还顺带解决了「名字没注册就抛错」的老问题：
+   * 只 deny 实际存在的全局工具名字，永远不会因为插件没装而整轮失败。
+   */
+  const seen = new Set(visible);
+  const missingCore = CORE_ALLOW.filter((n) => !seen.has(n));
   if (missingCore.length > 0) {
     return {
       ok: false,
-      reason: `白名单还有 ${missingCore.length} 项核心工具未注册（${missingCore.slice(0, 3).join(',')}）`,
+      reason: `preset 缺少 ${missingCore.length} 项核心工具（${missingCore.slice(0, 3).join(',')}）——检查 preset 的 plugins 列表`,
     };
   }
-  // 可选工具（如 qq_voice）没装就自动降级，别让整个收窄静默失效。
-  const effective = allow.filter((n) => known.has(n));
-  const dropped = allow.filter((n) => !known.has(n));
+
+  const deny = globalNames.filter((n) => !allow.includes(n));
+  if (deny.length === 0) return { ok: true, hidden: 0, denied: [] };
 
   try {
-    tools.restrict({ allow: effective });
+    const dispose = tools.restrict({ deny });
     return {
       ok: true,
-      hidden: [...known].filter((n) => !effective.includes(n)).length,
-      dropped,
+      hidden: deny.length,
+      denied: deny,
+      dispose: typeof dispose === 'function' ? dispose : undefined,
     };
   } catch (error) {
     return { ok: false, reason: error?.message ? String(error.message) : String(error) };
   }
 }
 
-/**
- * 在首个 `agent/pre-step` 尝试隐藏，成功后解绑；失败留到下个回合再试。
- *
- * 为什么是 pre-step：那一刻工具已注册齐全，restrict 不会因"名字还没出现"而缩表。
- *
- * @param {any} agent 目标 agent
- * @param {string[]} allow 白名单
- * @param {any} pluginCtx 插件上下文（只用 logger）
- * @param {() => object} [readCfg] 热配置读取器；给了就每步现读
- * @returns {boolean} 是否挂上钩子
- */
-/** 名单指纹：用来判断「这份名单是不是已经应用到该 agent 上了」。顺序无关。 */
-function signatureOf(list) {
-  return `${list.length}:${[...list].sort().join(',')}`;
-}
-
-/**
- * 把名单外的工具从**可见列表**里摘掉。
- *
- * 为什么每个 pre-step 都要跑、而不是只在首步跑一次：
- *   QQ 会话的 agent 长期存活，而白名单会变（新增工具、用户改配置）。只在首步应用的话，
- *   后来加进白名单的工具对老会话**永远不可见**——2026-11-15「qq_voice 不可用」就是这个症状的
- *   另一半（守卫拒调用 + 可见列表里没有它）。这里按「名单指纹」去重：名单没变就立刻返回，
- *   变了才重新 restrict，既有热更新又不会每步都动工具表。
- *
- * @param {any} agent 目标 agent
- * @param {string[]} allow 白名单（readCfg 不可用时的回退）
- * @param {any} pluginCtx 插件上下文（只用于日志）
- * @param {() => any} [readCfg] 现读配置；返回 undefined 表示按静态名单处理
- * @returns {boolean} 是否成功挂上钩子
- */
 export function hideToolsAtFirstStep(agent, allow, pluginCtx, readCfg) {
   const agentCtx = agent !== null && agent !== undefined ? agent.ctx : undefined;
   if (agentCtx === undefined || agentCtx === null || typeof agentCtx.on !== 'function') return false;
 
   /** 上一次成功应用到该 agent 的名单指纹；undefined = 还没成功过。 */
   let applied = null;
+  let appliedDispose;
   let disposed = false;
   let dispose;
   try {
@@ -224,6 +224,10 @@ export function hideToolsAtFirstStep(agent, allow, pluginCtx, readCfg) {
           const sig = signatureOf(Array.isArray(allowNow) ? allowNow : allow);
           if (applied !== sig) {
             const result = hideTools(agent, allowNow);
+            if (result.ok === true && typeof result.dispose === 'function') {
+              if (typeof appliedDispose === 'function') appliedDispose();
+              appliedDispose = result.dispose;
+            }
             if (result.ok) {
               applied = sig;
               pluginCtx?.logger?.info?.(`[dsh-qq-whale] 工具面已隐藏（${result.hidden} 个不可见）`);
@@ -362,7 +366,7 @@ export function installAgentGuard(ctx, options = {}) {
       if (registry !== undefined && registry !== null && typeof registry.list === 'function') {
         const allLive = registry.list();
     const live = allLive.filter((agent) => isQqAgent(agent));
-        for (const agent of live) guardAgent(agent);
+        for (const agent of live) guardAgent(agent, { hideNow: true });
         if (live.length > 0) ctx.logger?.info?.(`[dsh-qq-whale] 已补装存量 agent ${live.length} 个`);
       }
     } catch (error) {

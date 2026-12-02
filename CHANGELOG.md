@@ -4,6 +4,19 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [1.43.0] - 2026-12-02（工具面收窄按官方语义重写，见 ADR-015）
+
+### Fixed — dsh-qq-whale 0.16.1
+- **根因**：`tools.restrict` 只能遮**全局**注册的工具，agent scope 里的 scoped 注册（read/write/edit/read_image/ask_user_question/todo_write，由 preset 插件提供）遮不掉
+- 旧实现用无 scope 的 `definitions()` 校验白名单 → 读到「read 未注册」→ 整体跳过 → **收窄从未生效**（会话一直是 47 项工具），且不报错
+- 新实现：scoped 层只**校验**（缺了报 preset 配错）、全局层用 **deny** 精确遮掉白名单外工具
+- `agent/created` 立即隐藏；pre-step 按名单指纹校正并**先撤旧层再装新层**；重载时对存量 agent 直接 hideNow
+- 实测：隐藏 35 个全局工具（terminal_*/gh_*/session_*/ralph/pr_* 等）
+
+### Docs
+- 新增 **ADR-015**（含三次误判的排查记录与官方契约原文）
+- `03-reference/tool-surface.md` 补齐 scoped / global 两层语义
+
 ## [1.42.0] - 2026-12-02（可卸载性：白名单分层 + 语音时长修复）
 
 ### Changed — dsh-qq-whale 0.16.0
