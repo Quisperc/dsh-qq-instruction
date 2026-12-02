@@ -68,17 +68,17 @@ test('删掉的字段不存在：enabled / hideFromModel / presetId 都不再是
   assert.deepEqual(cfg, { mode: 'hide', allowTools: DEFAULT_ALLOW });
 });
 
-test('白名单与官方 QQ Bot 协议对齐：16 项，且刻意不含通用 web/终端/子代理工具', () => {
-  assert.equal(DEFAULT_ALLOW.length, 16);
-  assert.equal(new Set(DEFAULT_ALLOW).size, 16, '不能有重复项');
+test('白名单 18 项：含联网，但不含终端/子代理/工作流', () => {
+  assert.equal(DEFAULT_ALLOW.length, 18);
+  assert.equal(new Set(DEFAULT_ALLOW).size, 18, '不能有重复项');
   // 换协议后必须让位给官方工具名，并挡掉终端/子代理/工作流这类重型工具
   for (const banned of ['terminal_open', 'bash', 'subagent', 'workflow', 'create_worktree']) {
     assert.equal(DEFAULT_ALLOW.includes(banned), false, banned + ' 不该在白名单');
   }
   assert.equal(DEFAULT_ALLOW.includes('qqbot_send_file'), true, '官方发文件工具必须在');
-  // 换官方协议后：没有 qq_* 联网/表情包工具，通用 web 工具也不该进来
-  assert.equal(DEFAULT_ALLOW.includes('web_search'), false);
-  assert.equal(DEFAULT_ALLOW.includes('web_fetch'), false);
+  // 2026-12-02 真机：scoped 工具不进 restrict，但**必须**进 guard 白名单，否则「看得见、一调用就拒」
+  assert.equal(DEFAULT_ALLOW.includes('web_search'), true, 'web_search 必须进 allowTools（ADR-016）');
+  assert.equal(DEFAULT_ALLOW.includes('web_fetch'), true, 'web_fetch 必须进 allowTools（ADR-016）');
   // 识图唯一通路，不能删
   assert.ok(DEFAULT_ALLOW.includes('read_image'));
   // 语音/文件发送走官方 qqbot_send_file（语音靠扩展名分流）

@@ -4,6 +4,15 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.4.2] - 2026-12-02（修复：联网工具「看得见、一调用被拒」）
+
+### Fixed — dsh-qq-whale 0.17.2
+- **现象**：模型调用 `web_search` 被自己的守门拦下——「QQ 场景：工具 web_search 不可用（只允许 QQ 工具、读写、提问/待办与记忆）」
+- **根因**：`restrict` 遮不到 scoped 工具（所以它们一直**可见**），但 `guard` 是**执行期白名单**，只比对 `allowTools`；联网工具没写进去 → 一律拒绝
+- **修法**：`OPTIONAL_ALLOW` 加 `web_search` / `web_fetch`（白名单 16 → **18**）。属可选层：没挂 `tool-web` 时名单多两个名字无害
+- 测试同步（含「scoped 工具必须进 allowTools」的断言）
+- 文档同步：tool-surface、whale-guard 附录 A、qqbot-config 需求映射都补了这条坑
+
 ## [2.4.1] - 2026-12-02（修复：新会话首轮工具面未收窄）
 
 ### Fixed — dsh-qq-whale 0.17.1

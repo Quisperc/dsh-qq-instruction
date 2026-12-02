@@ -65,6 +65,15 @@ export const CORE_ALLOW = Object.freeze([
 
 export const OPTIONAL_ALLOW = Object.freeze([
   'qq_voice', // dsh-qq-voice：合成落盘（卸载后由 qqbot_send_file 直接发文件）
+  /**
+   * 联网（ADR-016）。这两个工具由 preset 的 tool-web 注册在 agent scope（scoped），
+   * restrict 遮不到它们、也不会 deny 它们；但 **guard 是执行期白名单**——
+   * 不写进来，模型能看见、一调用就被拒（2026-12-02 真机踩到：
+   * 「QQ 场景：工具 web_search 不可用」）。
+   * 放在 OPTIONAL 层：没挂 tool-web 时名单里多两个名字也无害（guard 只比对名字）。
+   */
+  'web_search',
+  'web_fetch',
 ]);
 
 export const DEFAULT_ALLOW = Object.freeze([...CORE_ALLOW, ...OPTIONAL_ALLOW]);
