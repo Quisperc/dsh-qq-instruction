@@ -24,17 +24,22 @@
 | 清理旧备份 | 只看 / 真删，只删本插件产出的包，保留最近 10 个 | dry-run |
 
 可勾选的内容按**来源分组**（**默认全不选**）。配置类分组里的每一项 = 该插件 `config:` 下的
-**一级子键**，动态发现，插件加新键会自动出现：
+**一级键，或映射型一级键下的二级键**（点号路径），按本机实际配置动态发现——插件加新键会自动出现：
 
 | 分组 | 内容 | 敏感 |
 |---|---|---|
-| `qqbot.*` | `- id: dsh-qq-bot` 段的各个一级配置项（`onebot` 含 NapCat token、`persona` 含生效人设、`group` 含群号…） | ⚠ `onebot` / `auth` / `admin` 等含 token、QQ 号、群号 |
-| `voice.*` | `- id: dsh-qq-voice` 段的各个一级配置项（TTS 端点/型号、复刻音色 id、`requestTemplate` 等） | ⚠ `voice.apiKey`（TTS key）、`voice.accessToken`（NapCat 令牌） |
-| `persona.source` | 人格源文件 `persona/whale.md`（编辑真源副本；**生效人格在 `qqbot.persona` 里**） | ⚠ 是 |
+| `im-qqbot.*` | 官方 QQ Bot 通道：`appId`/`appSecret`、`preset`、`cwd`、`access.{c2cMode,c2cAllow,groupMode,groupAllow}`、`media.*`、`vision.*`、`sendFile.*` 等 | ⚠ `appSecret`（密钥）、`appId` |
+| `whale.*` | 工具面与 preset 开关：`enabled` / `mode` / `allowTools` | — |
+| `voice.*` | 语音合成：TTS 端点/型号/音色、`apiKey`、`outDir`、`keepFiles`、节流与默认参数、`requestTemplate` | ⚠ `voice.apiKey` |
+| `persona.source` | 人格卡源文件 `persona/whale.md`（whale preset 的编辑真源） | ⚠ 是 |
 | `memory.db` | `QQ_msg/.dsh-meow/memory.db` | ⚠ 是（含他人聊天内容） |
 
-> `- id: dsh-qq-voice` 段不存在时（插件没装），`voice` 分组会显示 `present:false` 且 0 项，
-> 不会报错——这样你能一眼看出「这台机器没有语音配置可备份」。
+**一级键 vs 二级键**：`access`、`sendFile`、`media`、`vision` 是映射型一级键，
+备份时拆成二级项（`im-qqbot.access.c2cMode`、`im-qqbot.sendFile.extraRoots`…），
+这样才能「只搬一条准入规则」而不是整段覆盖。列表值（如 `extraRoots` 的路径数组）整体算一项。
+
+> 某个条目段不存在时（插件没装），对应分组会显示 `present:false` 且 0 项，
+> 不会报错——这样你能一眼看出「这台机器没有那部分配置可备份」。
 
 **`sessions`（会话历史）不实现**：会话日志是 DSH 私有格式（zstd JSONL + 投影缓存），跨机器恢复会连带
 preset 锁与工作区账本一起搬，风险高于收益。UI 上渲染为**禁用行并写明原因**（`capabilities` 里 `supported:false`）。
@@ -49,9 +54,9 @@ preset 锁与工作区账本一起搬，风险高于收益。UI 上渲染为**�
 2. 把包传到新机（或本机先上传到 `$DSH_HOME/backups/qqbot-vault/`）；
 3. 新机同一张卡片 → 选包 → 点「预览差异」→ 看到**逐项**的「未变 / 将替换 / 将新增」→ 只勾你要的那几项 → 点「执行导入」（凭一次性确认码）。
 
-关键点：**没勾的配置项与注释一字不改**。只想恢复人设，就只勾 `qqbot.persona`；
-要把语音回复一起搬走，再勾上 `voice.*` 里那几项（至少 `voice.apiKey` / `voice.ttsVoice` / `voice.ttsModel`，
-否则新机器上语音会因缺 key 或音色 id 而报错）。
+关键点：**没勾的配置项与注释一字不改**。只想同步准入，就只勾 `im-qqbot.access.c2cMode`；
+要换机器人，至少勾 `im-qqbot.appId` + `im-qqbot.appSecret`（密钥）与 `im-qqbot.preset`；
+要把语音一起搬走，再勾 `voice.apiKey` / `voice.ttsVoice` / `voice.ttsModel`，否则新机器上语音会因缺 key 或音色 id 而报错。
 
 ### 1.2 设置页长什么样
 
@@ -60,9 +65,10 @@ preset 锁与工作区账本一起搬，风险高于收益。UI 上渲染为**�
 │ 备份目录  /data/dsh/backups/qqbot-vault                     │
 │                                                             │
 │ ▼ 导出（默认全不选）                                        │
-│   [ ] qqbot.onebot      NapCat 连接   ⚠ 含 token     412 B  │
-│   [x] qqbot.persona     人格（生效值）             10.6 KB  │
-│   [ ] qqbot.group      群白名单                        46 B  │
+│   [ ] im-qqbot.appSecret  机器人密钥   ⚠ 敏感          33 B  │
+│   [x] im-qqbot.access.c2cMode  私聊准入                 6 B  │
+│   [ ] im-qqbot.sendFile.extraRoots  发送白名单         64 B  │
+│   [ ] whale.mode        工具面强度                     11 B  │
 │   [ ] memory.db         记忆库        ⚠ 含聊天内容  100 KB  │
 │                        [ 预览将导出什么 ]  [ 导出 tar.gz ]  │
 │                                                             │
@@ -70,8 +76,8 @@ preset 锁与工作区账本一起搬，风险高于收益。UI 上渲染为**�
 │   包：[ qqbot-vault-20261114-071002.tar.gz ▾ ] 或上传[选择] │
 │   ┌───────────────────────────────────────────────────────┐ │
 │   │ 项              动作     当前    包内     勾选        │ │
-│   │ qqbot.persona   将替换   4473    4473   [x] 展开对比  │ │
-│   │ qqbot.onebot    未变      412     412   [ ]           │ │
+│   │ im-qqbot.access.c2cMode  将替换   6   11  [x] 展开对比 │ │
+│   │ im-qqbot.appSecret       未变    33   33  [ ]           │ │
 │   └───────────────────────────────────────────────────────┘ │
 │   确认码：a1b2c3d4（5 分钟内有效，一次性）                  │
 │                                   [ 应用选中项（1 项） ]    │
@@ -185,14 +191,17 @@ scope；我们只是把字节落到备份目录，属于部署级操作，用 ow
 2. `content-type` 必须是 `application/octet-stream`（避免表单/JSON 混进来）；
 3. gzip 魔数必须是 `1f 8b`（否则拒绝并**删掉半截文件**），另有 64MB 上限与 0600 权限。
 
-### 人格：就是 `qqbot.persona` 这一个配置项
+### 人格：独立一项（persona.source），不再是配置项
 
-人格不再是单独的 `persona/persona.text` 文件，而是**配置项 `qqbot.persona`**——
-也就是 `config.persona` 那个块，里面含 `enabled` / `name` / `text`。
-`text` 就是机器人每个新会话第一轮真正拼进用户消息的那份文本（**生效值**）。
+换官方 QQ Bot 协议后，人设卡由 `dsh-qq-whale` 的 preset 承载（`persona.prefix`，
+进系统提示、每轮都在）。编辑真源是仓库里的 `persona/whale.md`，所以备份里它是
+**独立的一项 `persona.source`（kind=file）**：
 
-好处：导入人格＝逐项导入的一项，天然「写回配置」，不存在「备份了文件却没生效」这种错位。
-仓库里的 `persona/whale.md` 是独立的一项（`persona.source`，kind=file），只作编辑真源，不直接进会话。
+- 导出：整文件复制进包（`persona/whale.md`）；
+- 导入：写回仓库那份文件，覆盖前留 `.bak-vault-<时间戳>`，**不碰 profile**。
+
+要让新机器上的人格真正生效，还需要 `dsh-qq-whale` 在场（preset 由它提供）——
+备份不负责搬插件，只负责搬内容。
 
 ### 导入的前置条件
 
@@ -329,7 +338,7 @@ VAULT_LIVE=1 node --test test/live.mjs  # 6 项（需重启后跑，见下）
 ## 七、已知限制
 
 - **只能 GET**、**不能从浏览器上传**——都是平台限制（见上）。
-- 不改 `dsh-qq-bot` 配置以外的任何东西；导入只写 profile 的 `cordis.patch.yml`、记忆库、人格真源，且必须显式确认 + 有效 token。
+- 只碰三个插件段；导入只写 profile 的 `cordis.patch.yml`、记忆库、人格真源，且必须显式确认 + 有效 token。
 - 记忆库导入是**改名为 `.bak-vault-<ts>`** 而非删除；回滚把备份改回原名即可。
 - 版本闸按**主次版本**比较（`0.2.2-rc.3 → 0.2`），跨版本需 `force=1`。
 - `cleanup` 只删本插件命名模式、只在本插件备份目录内、永远保留最新一个、`keep` 最小为 1。

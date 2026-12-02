@@ -101,7 +101,6 @@ ln -sfn /data/dsh/profiles/web/node_modules \
 | `maxChars` | `300` | 超长截断并如实告知 |
 | `maxPerHour` | `6` | 0 = 不限 |
 | `cooldownSec` | `10` | 两条之间最小间隔 |
-| `ownerOnly` | `true` | 只认拥有者（见 §五） |
 | `timeoutMs` | `60000` | 合成+下载超时 |
 | `requestTemplate` | 空 | 覆盖请求体，支持 `{{text}}/{{model}}/{{voice}}/{{format}}/{{seed}}/{{instruction}}/{{rate}}/{{pitch}}/{{volume}}` |
 
@@ -132,20 +131,16 @@ requestTemplate: '{"model":"{{model}}","input":{"text":"{{text}}","voice":"{{voi
 
 | 闸 | 行为 |
 |---|---|
-| 发言人 | 从最近一条 QQ 消息头解析；**解析不到就拒**（不猜） |
-| 拥有者 | `ownerOnly=true` 时只认 `身份:拥有者`；群主/管理员不算 |
+| 准入 | **完全交给官方插件**：`access.c2cMode/c2cAllow`、`groupMode/groupAllow`（按 OpenID） |
 | 节流 | 每小时条数 + 冷却，**在合成之前**判断（不烧钱） |
 
-### ⚠️ 官方协议下的身份判定
+### 为什么本插件不做身份判断
 
-- 官方插件**群聊**消息头是 `[昵称 (openid)] 正文 (@you)`，**不含身份字段**
-- 官方插件**私聊**消息头**完全没有前缀**
+官方协议**群聊**消息头是 `[昵称 (openid)] 正文 (@you)`，**私聊完全没有前缀**——两者都不含「身份」字段。
+旧的 OneBot 消息头（`[QQ群 … 身份:拥有者]`）随协议迁移一起删除了，本插件**不再解析身份**，也不提供 `ownerOnly`：
 
-所以 `ownerOnly=true` 在官方协议下**会把所有人都拒掉**（错误信息会说明「官方协议消息头不含身份标记」）。
-两种落地方案：
-
-1. **把准入交给平台**：官方插件的 `access.c2cAllow` / `access.groupAllow` 用 OpenID 白名单，然后本插件 `ownerOnly: false`
-2. 保持 `ownerOnly: true` 并接受「官方协议下不可用」（本插件目前就到这里为止）
+- 谁能用语音 = 官方插件的 OpenID 白名单；
+- 本插件只负责「合成 + 落盘」，越权判断不在这里做。
 
 ---
 
@@ -173,7 +168,7 @@ requestTemplate: '{"model":"{{model}}","input":{"text":"{{text}}","voice":"{{voi
 node --test test/*.mjs     # 92 项
 ```
 
-覆盖：配置回落与 volatile、owner 解析（两代消息头）、节流在合成前生效、落盘/自动建目录/
+覆盖：配置回落与 volatile、官方消息头解析、节流在合成前生效、落盘/自动建目录/
 `keepFiles` 清理、时长解析、截断、越界夹取、音色目录校验、合成/下载失败的降级。
 
 ---
@@ -181,7 +176,7 @@ node --test test/*.mjs     # 92 项
 ## 八、已知限制
 
 - **只验证过 WAV 直发**（官方插件对 mp3/ogg 的分流未真机测）
-- `ownerOnly` 在官方协议下无法判定拥有者（见 §五）
+- 身份判定已整体移交官方插件（见 §五）
 - 产物目录不在 `sendFile.extraRoots` 里时，`qqbot_send_file` 会拒发——这是官方插件的安全设计，不是本插件的 bug
 
 ---

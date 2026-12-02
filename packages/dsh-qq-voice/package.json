@@ -1,7 +1,7 @@
 {
   "name": "dsh-qq-voice",
-  "version": "0.4.2",
-  "description": "给 QQBot 加语音回复：qq_voice 工具把文字合成语音，走自己的只发不收 OneBot 连接发出 record 段。",
+  "version": "0.5.0",
+  "description": "给 QQBot 加语音回复：qq_voice 把文字合成语音并落盘，返回文件路径；发送交给官方插件的 qqbot_send_file（按扩展名走 sendVoice）。",
   "icon": "icon.svg",
   "author": "civer",
   "type": "module",
@@ -68,8 +68,6 @@
     "dsh",
     "dsh-plugin",
     "qq",
-    "onebot",
-    "napcat",
     "tts",
     "voice",
     "dashscope",

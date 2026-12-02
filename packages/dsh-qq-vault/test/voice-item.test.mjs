@@ -22,15 +22,10 @@ import { collectItems, previewImport, resolvePaths, runExport, runImport } from 
 import { readEntryItems, scanItems, findContainer, findEntryRange } from '../lib/items.js';
 
 /** 折行块 + 空值 + 敏感项，刻意写成真实 profile 的样子（含注释）。 */
-const VOICE_SECTION = `# ── 语音回复（dsh-qq-voice）── 这一段注释也要保留 ──
+const VOICE_SECTION = `# ── 语音合成（dsh-qq-voice）── 这一段注释也要保留 ──
 - id: dsh-qq-voice
   config:
     enabled: true
-    mode: manual
-    wsUrl: wss://qapi.example
-    accessToken: >-
-      NAPCAT-TOKEN-LINE
-    # TTS 端点与型号
     ttsBaseUrl: https://maas.example/api/v1/services/audio/tts/SpeechSynthesizer
     ttsModel: qwen-audio-3.0-tts-flash
     ttsVoice: ""
@@ -38,18 +33,21 @@ const VOICE_SECTION = `# ── 语音回复（dsh-qq-voice）── 这一段�
       sk-test-line-one
       sk-test-line-two
     format: wav
+    outDir: /data/dsh/QQ_msg/voice-out
+    keepFiles: 20
+    maxChars: 300
+    maxPerHour: 6
+    cooldownSec: 10
     requestTemplate: >-
       {"model":"{{model}}","input":{"text":"{{text}}","seed":2024}}
-    ownerOnly: true
 `;
 
 /** 目标机器的完整 patch：语音段 + 另一个条目（用于验证不会串段）。 */
 const TARGET_PATCH = `# 顶部注释
-- id: dsh-qq-bot
-  name: '@sputnikzaychik/dsh-qq-bot'
+- id: im-qqbot
+  name: '@tencent-connect/dsh-qqbot'
   config:
-    onebot:
-      wsUrl: wss://target.example
+    appId: '102049577'
   ${''}
 ${VOICE_SECTION}
 - id: dsh-github
@@ -91,8 +89,8 @@ test('语音段被逐项发现：id 前缀 voice、分组 dsh-qq-voice 之外的
     const keys = voice.map((item) => item.key);
 
     // 全部子键都要被发现（含折行块里的 requestTemplate）
-    for (const key of ['enabled', 'mode', 'wsUrl', 'accessToken', 'ttsBaseUrl', 'ttsModel',
-      'ttsVoice', 'apiKey', 'format', 'requestTemplate', 'ownerOnly']) {
+    for (const key of ['enabled', 'ttsBaseUrl', 'ttsModel', 'ttsVoice', 'apiKey', 'format',
+      'outDir', 'keepFiles', 'maxChars', 'maxPerHour', 'cooldownSec', 'requestTemplate']) {
       assert.ok(keys.includes(key), `缺少配置项：${key}`);
     }
     // item id 形状：voice.<子键>
@@ -103,7 +101,6 @@ test('语音段被逐项发现：id 前缀 voice、分组 dsh-qq-voice 之外的
     }
     // 敏感项：apiKey / accessToken 与 qq-bot 的 token 同级
     assert.equal(voice.find((item) => item.key === 'apiKey')?.sensitive, true, 'apiKey 必须标敏感');
-    assert.equal(voice.find((item) => item.key === 'accessToken')?.sensitive, true, 'accessToken 必须标敏感');
     // 非敏感项不能误标
     assert.equal(voice.find((item) => item.key === 'ttsModel')?.sensitive, false);
     assert.equal(voice.find((item) => item.key === 'enabled')?.sensitive, false);
@@ -193,9 +190,9 @@ test('导出 2 项 → 预览只报这 2 项 → 只应用 1 项时其余字节�
     assert.match(a[changedLines[0]], /^\s*ttsVoice:/, '变化的必须是 ttsVoice 行');
 
     // 注释与其它条目仍在
-    assert.ok(after.includes('── 语音回复（dsh-qq-voice）──'), '段前注释被吃掉了');
+    assert.ok(after.includes('── 语音合成（dsh-qq-voice）──'), '段前注释被吃掉了');
     assert.ok(after.includes('- id: dsh-github'), '后面的条目不能丢');
-    assert.ok(after.includes('- id: dsh-qq-bot'), '前面的条目不能丢');
+    assert.ok(after.includes('- id: im-qqbot'), '前面的条目不能丢');
   } finally {
     cleanup(src.root, dst.root, outDir);
   }
@@ -236,9 +233,9 @@ test('语音段不存在时不报错，且分组标记 present=false', () => {
   try {
     const profileDir = path.join(root, 'profiles', 'web');
     fs.mkdirSync(profileDir, { recursive: true });
-    // 只有 qq-bot，没有 voice 段
+    // 只有官方通道，没有 voice 段
     fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'),
-      "- id: dsh-qq-bot\n  config:\n    onebot:\n      wsUrl: wss://x\n", 'utf8');
+      "- id: im-qqbot\n  config:\n    appId: '1'\n", 'utf8');
     const workspace = path.join(root, 'QQ_msg');
     fs.mkdirSync(path.join(workspace, '.dsh-meow'), { recursive: true });
     fs.writeFileSync(path.join(workspace, '.dsh-meow', 'memory.db'), 'DB');
@@ -271,7 +268,7 @@ test('scanItems 对语音段的两级结构不误伤（enabled 与 ttsModel 是�
   const items = scanItems(lines, container.containerLine + 1, range.end, container.itemIndent);
   const keys = items.map((item) => item.key);
   // 顺序与出现顺序一致，且没有把下一段的键（name / config）算进来
-  assert.deepEqual(keys, ['enabled', 'mode', 'wsUrl', 'accessToken', 'ttsBaseUrl', 'ttsModel',
-    'ttsVoice', 'apiKey', 'format', 'requestTemplate', 'ownerOnly']);
+  assert.deepEqual(keys, ['enabled', 'ttsBaseUrl', 'ttsModel', 'ttsVoice', 'apiKey', 'format',
+    'outDir', 'keepFiles', 'maxChars', 'maxPerHour', 'cooldownSec', 'requestTemplate']);
   assert.ok(!keys.includes('name'), '不能跨出条目边界');
 });

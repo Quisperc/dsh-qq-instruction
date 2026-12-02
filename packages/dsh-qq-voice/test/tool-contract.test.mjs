@@ -19,8 +19,8 @@ import { createThrottle } from '../lib/guard.js';
 import { createVoiceTool, lastUserText } from '../lib/index.js';
 import { readConfig } from '../lib/config.js';
 
-const OWNER_TEXT = '[QQ群 778916943 · Quisper(507678128) · 身份:拥有者｜拥有者+本群群主] 说句话';
-const GUEST_TEXT = '[QQ群 778916943 · 路人(50671596) · 身份:访客] 说句话';
+const OWNER_TEXT = '[Quisper (C0D9D9A15245E12A4FC80A49B889BF57)] 说句话 (@you)';
+const GUEST_TEXT = '[路人 (AABBCCDDEEFF00112233445566778899)] 说句话 (@you)';
 
 /** 造一个 1 秒的合法 WAV（24kHz / 单声道 / 16bit），用来测时长解析。 */
 function wavOneSecond() {
@@ -114,18 +114,16 @@ test('拒绝：未启用 / text 为空', async () => {
   assert.match(r2.error, /text 不能为空/);
 });
 
-test('拒绝：非 QQ 会话（解析不到发言人）', async () => {
+test('不再校验发言人：没有身份字段也照常合成（准入交给官方插件）', async () => {
   const { tool } = makeTool();
   const r = await tool.execute({ text: 'hi' }, { agent: agentWith('Web UI 里的一句话') });
-  assert.equal(r.ok, false);
-  assert.match(r.error, /不是 QQ 会话|无法确认/);
+  assert.equal(r.ok, true, '官方协议下不做身份判断');
 });
 
-test('拒绝：访客用不了（ownerOnly 默认 true）', async () => {
+test('群成员与私聊同样放行（owner 概念已随协议移除）', async () => {
   const { tool } = makeTool();
   const r = await tool.execute({ text: 'hi' }, { agent: agentWith(GUEST_TEXT) });
-  assert.equal(r.ok, false);
-  assert.match(r.error, /拥有者/);
+  assert.equal(r.ok, true);
 });
 
 test('节流在合成之前生效：被限流时一次 TTS 都不调', async () => {

@@ -1,7 +1,7 @@
 # QQBot 架构说明（写给完全不懂的人）
 
-> 适用环境：DSH `0.2.2-rc.5` · profile `web` · `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.14.x`
-> 最后核对：**2026-12-01**（NapCat/OneBot 已停用，当前走**官方 QQ Bot 协议**；旧方案冻结在 tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）
+> 适用环境：DSH `0.2.2-rc.5` · profile `web` · `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.16.1` + `dsh-qq-voice 0.4.2` + `dsh-qq-vault 0.6.1`
+> 最后核对：**2026-12-02**（NapCat/OneBot 已完全移除，当前走**官方 QQ Bot 协议**；旧栈冻结在 tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）
 > 读者：第一次接手这台机器的人／Agent。**读完这篇再动手**；操作细节在 [`OPERATIONS.md`](./OPERATIONS.md)。
 
 ---
@@ -56,14 +56,15 @@
 |---|---|---|---|
 | **QQ 开放平台** | — | 消息投递、@ 判定、权限与审核、语音自带 ASR | 不跑任何我们的代码 |
 | **`@tencent-connect/dsh-qqbot`**（官方插件） | `0.5.5`（peer：`@tencent-connect/qqbot-connector@1.2.0`） | 连平台、收发消息、语音转文本、下载图片/文件、发语音/文件/图片、OpenID 白名单与配对码 | 不管人格、不管工具收窄、不往 DSH 的工作区分组注册会话 |
-| **`dsh-qq-whale`**（自研） | `0.14.x` | 提供 preset `qq`；把 QQ 会话的工具面收窄到白名单 15 项 | **不写人格**（人格在官方插件的 `groupPrompt`/`directPrompt`）、不改别的插件配置 |
-| **`dsh-qq-vault`**（自研） | `0.6.1` | 设置页逐项备份/导入 profile 配置 | ⚠️ **尚未适配**官方协议的新配置段（`appId`/`access.*`/`media.*`/`vision.*`） |
+| **`dsh-qq-whale`**（自研） | `0.16.1` | 提供 preset `qq`；承载人设卡（preset 的 `persona.prefix`，4497 字）；把工具面收窄到 **16 项**（scoped 校验 + 全局 `deny`）；新会话自动归入 `QQ_msg` 工作区 | 不管收发、不做 TTS、不改别的插件配置 |
+| **`dsh-qq-voice`**（自研） | `0.4.2` | TTS 合成：文本 → WAV 落盘 `QQ_msg/voice-out/` → 返回路径；**不发送** | 不直接发消息（发送交 `qqbot_send_file`） |
+| **`dsh-qq-vault`**（自研） | `0.6.1` | 逐项备份/恢复：`im-qqbot`/`whale`/`voice` 配置 + 人格卡 | 不提供任何运行时功能；配置键清单以插件 `lib/items.js` 为准 |
 | **meow-memory** | `0.32.x` | 跨会话记忆，按工作区存 `QQ_msg/.dsh-meow/memory.db` | 不区分群聊/私聊（同一份记忆） |
 | **DSH** | `0.2.2-rc.5` | Agent 运行时、会话存储、工具注册、Host 与 Web UI | 不直接连 QQ |
 | **LLM** | `leaflow/deepseek-v4.1-flash-1017` | 生成回复 | — |
 
-**已停用、准备移除**：`@sputnikzaychik/dsh-qq-bot 0.14.0`（NapCat 通道）、`dsh-qq-voice 0.3.2`（官方协议自带 `sendVoice`，不需要它）。
-它们已从组合树禁用，但 profile 里还留着配置块，`dump-config` 会打印 `entry "dsh-qq-bot" not found` 的警告——**这是预期现象**，清理见 OPERATIONS。
+**已彻底移除**：`@sputnikzaychik/dsh-qq-bot`（NapCat 通道）、旧 `dsh-qq-voice 0.3.x`（自建第二条 WS 发送）。
+profile 里的配置块、软链与反代配置都已清理，`dump-config` **零警告**。旧栈只存在于 git tag `napcat-final`。
 
 ---
 
@@ -148,7 +149,7 @@
 3. **「会话 id 是 `qqbot-` 开头」** —— 错（那是旧 OneBot 通道）。官方插件铸的是 **`session-<uuid>`**，所以「这是不是 QQ 会话」只能靠 **`session.header.agentPreset === 'qq'`** 判断。
 4. **「装进 dependencies 就等于启用」** —— 错。还要在 `dsh.profile.bundles` 里登记、并在配置里挂载。
 5. **「改完配置立刻生效」** —— 不一定。preset/工具面在**建会话时**定型；已经在跑的会话要等重建。
-6. **「人格卡自动就生效了」** —— 错。旧 `dsh-qq-bot` 的 `persona.text` 机制已消失；现在人格要写进官方插件的 `groupPrompt` / `directPrompt`（**目前尚未迁移，是个已知缺口**）。
+6. **「人格卡只读 `persona/whale.md` 就行」** —— 错。生效值是 preset 的 `persona.prefix`（正文从 `whale.md` 同步过去）；只改 md 文件不改 preset，鱼还是旧性格。
 7. **「工具面看工具数就行」** —— 不够。会话日志里的 `request/header` **只在 header 变化时追加**，可能沿用旧的一份；要判断收窄，看最新 header 里有没有 `terminal_open`/`bash`/`subagent`。
 
 ---
@@ -196,7 +197,26 @@ node -e "const z=require('node:zlib'),f=require('fs');process.stdout.write(z.zst
 1. **平台有没有投递**：群里是否 @ 了？私聊是否已发起过对话？QQ 开放平台控制台有没有事件记录？
 2. **连接是否活着**：`/proc/<pid>/net/tcp` 里有没有到 `api.sgroup.qq.com`（43.159.235.46 / 43.128.17.194）的 ESTABLISHED —— 详见 [`OPERATIONS.md` §5.8](./OPERATIONS.md)
 3. **入站到没到 DSH**：`QQ_msg` 工作区下有没有新的 `session-*` 目录？有目录没回合 = 卡在建 agent。
-4. **工具面对不对**：最新 `request/header` 里有没有 `terminal_open`/`bash`/`subagent`（有=没收窄）。
-5. **人格对不对**：系统提示里有没有「你是群里的聊天搭子」；有没有大肥鱼人设卡（**目前没有**，待迁移）。
+4. **工具面对不对**：最新 `request/header` 里工具数应为 **16**；出现 `terminal_open`/`bash`/`subagent` 就是没收窄（成因见 [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)）。
+5. **人格对不对**：系统提示里有没有「你是群里的聊天搭子」与大肥鱼人设卡（两段都应在）。
 
 > 别在运行中的会话里 kill 主进程：容器会跟着停。要重启请在 1Panel 面板操作。
+
+---
+
+## 10. 已验证能力清单（2026-12-02 实测）
+
+> 每条都注明**证据形态**——照这个去会话日志里核对，不要凭感觉。会话日志：
+> `$DSH_HOME/sessions/--…QQ_msg--/session-<uuid>/session.v4.jsonl.zstd`（zstd 压缩的 JSONL）。
+
+| # | 能力 | 一句话结论 | 证据形态 |
+|---|---|---|---|
+| 1 | **私聊** | 能收能回，每个 peer 一条稳定会话 | 会话目录出现；`turn/start` ≥1 且 `turn/end.reason.kind == "completed"` |
+| 2 | **群聊** | 能收能回，但**必须 @**（平台只投递 @ 消息） | 同上；群里不 @ 时**连会话目录都不会新建** |
+| 3 | **入站语音（ASR）** | 你发语音，QQ 平台侧先转写成文字再投递 | 首条 `user/message` 正文含 `[Voice message]`，并带 `- ASR: <文本>` |
+| 4 | **出站语音（两步）** | `qq_voice` 只合成落盘，`qqbot_send_file` 才发送 | `tool/call qq_voice` → `tool/result {ok:true, path:"…/voice-out/qqvoice-*.wav"}` → `tool/call qqbot_send_file` → `tool/result "已发送 … → c2c:<openid>"` |
+| 5 | **工具面 16 项** | 收窄真的生效（不是"看起来生效"） | 最新 `request/header` 的 tools 数组**长度 = 16**，且 `reason` 从 `resume` 变 `change` 的那次就是切换点 |
+| 6 | **人设卡注入** | 4497 字人设卡每轮都在系统提示里 | `system/message` 正文同时含「聊天搭子」与「大肥鱼」 |
+| 7 | **会话自动归组** | 新会话直接进 `QQ_msg` 工作区，不掉「未分组」 | `storages/workspace.json` 的 `tables.workspaces["3106434f…"].sessionIds` 含该会话 id |
+
+**未逐一真机验证**（官方插件有配置项，但没测过）：图片理解（`vision.*` + `qqbot_describe_image`）、文件/视频接收上限（`media.*`）、主动推送（`proactiveDelivery`）、配对码绑定流程。写这些能力时要标「具备配置项，未验证」。

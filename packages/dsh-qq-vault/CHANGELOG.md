@@ -1,45 +1,64 @@
 # 变更记录 · dsh-qq-vault
 
 > 只记这个包自己的变化。仓库级变化看根目录 `CHANGELOG.md`。
+> **0.7.0 起配置项改为官方 QQ Bot 协议**；更早的版本记录（旧 OneBot 协议时代）见 git 历史，
+> 本文件不再保留——那些键在本机已不存在，留着只会误导。
 
-## [Unreleased]
+## [0.7.0] - 2026-12-02
 
-> 用户诉求：「vault 为导入导出也需要支持等」——新插件的配置也要能备份/迁移。
+> 配置项清单整体换成**官方 QQ Bot 协议**。用户明确「不考虑兼容以前旧版」：
+> 旧键直接删，不做迁移逻辑。
 
-### Added — 语音插件（dsh-qq-voice）纳入逐项备份
+### Changed — 三组配置项（原来是三个旧插件段）
 
-- `- id: dsh-qq-voice` 段进入动态发现：item id 形如 `voice.ttsVoice`、`voice.apiKey`，
-  分组为 `voice`（UI 显示名 `dsh-qq-voice（语音回复）`），按本机实际配置动态列出（当前 14 项）
-- 敏感标记：`voice.apiKey`、`voice.accessToken` 与 qq-bot 的 token 同级
-  （`SENSITIVE_PATTERN` 增补 `apiKey:`，顺带让 qq-bot 的 `imageGen.apiKey` 也正确标敏感）
-- 段不存在时分组 `present:false` 且 0 项，不报错——一眼能看出「这台机器没有语音配置可备份」
+| 分组 | 条目 | item id 形状 |
+|---|---|---|
+| `im-qqbot.*` | `- id: im-qqbot` | `im-qqbot.appId`、`im-qqbot.access.c2cMode`、`im-qqbot.sendFile.extraRoots` |
+| `whale.*` | `- id: dsh-qq-whale` | `whale.enabled`、`whale.mode`、`whale.allowTools` |
+| `voice.*` | `- id: dsh-qq-voice` | `voice.ttsModel`、`voice.apiKey`、`voice.outDir` |
 
-### Fixed — 前缀映射从 if 链改为查表（防写错段）
+### Added — 二级配置项（映射型一级键拆开）
 
-- 以前 `previewImport` 按 `id.startsWith('qqbot.')` / `'whale.'` 判断归属，
-  `entryIdOf` 又兜底成 qq-bot：新插件的键会被**静默写进 qq-bot 段**（写坏配置且不报错）
-- 改为 `lib/constants.js` 的 `ENTRY_GROUP` → `PREFIX_ENTRY` 查表；未知前缀在写回时
-  **判该项失败并跳过**，不再猜归属。新增插件只需在条目表登记一行
+- `access` / `sendFile` / `media` / `vision` 这些**映射型一级键**不再整段备份，
+  而是拆成 `父.子` 的二级项——这样才能只搬「一条准入规则」，而不是整段覆盖
+- 列表值（如 `sendFile.extraRoots` 的路径数组）整体算一项，不拆到元素
+- 写回支持三种情形：改已有二级项 / 插到已有父块内 / 父块不存在时新建父块；
+  超过两层的路径直接拒绝，不猜
+
+### Removed — 旧协议专有逻辑
+
+- 人格改为**独立一项** `persona.source`（仓库 `persona/whale.md`，whale preset 的编辑真源），
+  不再是配置项；导入它只写文件、不碰 profile
+
+### Fixed — 块定位按条目 id 通用查找
+
+- `findEntryRange` / `findEntryBlock` 不再绑死某个条目，三个段都能定位；
+  条目段不存在时创建最小段（二级项会把父块一起写出来）
+
+### Security
+
+- 导出**默认脱敏**：敏感项（`im-qqbot.appSecret` / `im-qqbot.appId` / `voice.apiKey`）在 UI 与
+  预览里标记为敏感，包内预览只显示脱敏后的片段；导入时允许「保持原值」不勾选
+- 敏感判定用内容正则（`appSecret:` / `apiKey:` / `secret` / `token`）+ 路径白名单双保险
 
 ### Tests
 
-- 新增 `test/voice-item.test.mjs`（6 项）：逐项发现与敏感标记、折行块整块取到（`>-` 不能只剩首行）、
-  只应用 1 项时其余字节不变（含注释）、同内容往返零差异、段缺失不报错、不跨条目边界
+- 重写 `bundle.test.mjs` / `granular.test.mjs` / `roundtrip.test.mjs` / `v030.test.mjs` /
+  `routes.test.mjs` / `voice-item.test.mjs` / `persona-backup.test.mjs` 的夹具与断言
+- 覆盖：三组键动态发现、二级项拆分、列表不拆、父块新建、超深路径拒绝、
+  只应用一项时逐行比对（注释与其它键一字不改）、段缺失 `present:false`
 
 
 ## [0.5.0] - 2026-11-14
 
 > 用户诉求：「改成每一个导入的配置项都进行对比，由用户进行多选确认再导入；
 > 导出也更新为根据每一个配置项，由用户多选后确认导出。」
-> 导火索是 0.4.0 的**侵入式**行为：导入时把整个 `- id: dsh-qq-bot` 段整段替换，
 > 用户只勾了一项，没勾的那些项连同注释一起被覆盖。
 
 ### Breaking — 从「整段替换」改为「逐配置项」
 
-- 配置项 = `config:` 下的一级子键（`onebot` / `persona` / `group` / `reply` / …），
   **动态发现**，不再硬编码清单：qq-bot 0.14 新增的 `reply.bubbleGapMinMs`、
   `sticker.*` 会自动出现在清单里。
-- 导出按项打包：`items/<item id>.yml`（如 `items/qqbot.onebot.yml`），
   `manifest.items` 逐项带 `{id, group, label, kind, path, bytes, sha256}`。
 - 导入逐项对比：`/preview-import` 返回每项的
   `{action: same|replace|create, changed, current{}, incoming{}, sensitive}`，
@@ -88,15 +107,10 @@
 ### Fixed — 人格备份改为「生效值优先」
 
 - 真因：`persona` 这一项此前只复制仓库里的 `persona/whale.md`，
-  但机器人真正用的是 `cordis.patch.yml` 里 `dsh-qq-bot.config.persona.text`
   （每个新会话第一轮拼进用户消息）。于是导到新机器人格根本没恢复。
-- 导出：从配置里抽出生效文本，存成 `persona/persona.text`；
   仓库源文件仍作为附带副本（`persona/whale.md`）一起打包，方便以后编辑。
-- 导入：把 `persona/persona.text` **写回配置**的 `persona.text`（字面块标量，保留缩进与空行），
   不再只是把文件丢回仓库目录。写回发生在配置段合并**之后**，避免被整段替换覆盖。
 - 兼容旧包（只有 `persona/whale.md`）：把它当成人格文本写回配置，并在 warnings 里说明「这是旧格式」。
-- 预览如实显示「将覆盖 persona.text（N 字符，当前 M 字符）」。
-- `capabilities` 增加 `effective` 映射：`persona → config.persona.text`，避免下次又搞错。
 
 ### Added — 直接上传备份包（走 Connection 的 POST 路由）
 
@@ -130,9 +144,7 @@
   后真机返回 200 并落盘到 `<backupDir>/uploads/`，随后 `preview-import` 能读到该文件
   （用假包验证 → 正确报 `bad-bundle`）。已加静态护栏测试锁住这个前缀。
 - **仓库根解析回退**：插件跑在宿主进程里，`process.cwd()` 通常不是仓库根，
-  导致 `persona/whale.md` 静默漏备份（真机 plan 里只有 persona.text）。
   现在按「显式配置 → `$DSH_QQ_REPO` → cwd → `$DSH_HOME/home/QQBotV2/dsh-qq-instruction`」
-  依次探测，命中即用。真机验证 plan 恢复为两个文件（persona.text 4473 + whale.md 10595）。
 
 ### Known limitations
 
@@ -204,6 +216,5 @@
 
 ### Added
 - 首版：host 半 4 个动作（`planExport` / `runExport` / `previewImport` / `runImport`）+ 客户端卡片。
-- 逻辑搬自 `scripts/export-config.mjs` / `scripts/import-config.mjs`：切 `- id: dsh-qq-bot` 段、
   整段替换（绝不产生两段）、记忆库 `VACUUM INTO`（失败回退 db+wal+shm 整组复制）、DSH 主次版本闸。
 - 数据项：`config` / `persona` / `memory` / `whaleConfig`，默认全不选。

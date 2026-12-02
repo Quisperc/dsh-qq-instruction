@@ -84,11 +84,12 @@ function makeEnv() {
     '- id: ui-settings-general',
     '  config:',
     '    a: 1',
-    '- id: dsh-qq-bot',
-    "  name: '@sputnikzaychik/dsh-qq-bot'",
+    '- id: im-qqbot',
+    "  name: '@tencent-connect/dsh-qqbot'",
     '  config:',
-    '    onebot:',
-    '      wsUrl: wss://old.invalid',
+    "    appId: '102049577'",
+    "    appSecret: 'SECRET-VALUE'",
+    '    preset: qq',
     '- id: dsh-github',
     '  name: perrylink',
     '',
@@ -186,7 +187,7 @@ test('plan 只算不写，参数走 query', async () => {
   const env = makeEnv();
   try {
     const { routes } = bootPlugin(env);
-    const res = await call(routes.get('/dsh-qq-vault/plan'), makeReq({ url: '/dsh-qq-vault/plan?items=qqbot.onebot' }));
+    const res = await call(routes.get('/dsh-qq-vault/plan'), makeReq({ url: '/dsh-qq-vault/plan?items=im-qqbot.appSecret' }));
     assert.equal(res.status, 200);
     assert.equal(res.json.files.length, 1);
     assert.equal(fs.existsSync(path.join(env.root, 'backups')), false);
@@ -200,7 +201,7 @@ test('export 直接流式下载：attachment + gzip 魔数', async () => {
   try {
     const { routes } = bootPlugin(env);
     const res = await call(routes.get('/dsh-qq-vault/export'), makeReq({
-      url: '/dsh-qq-vault/export?items=qqbot.onebot,memory.db',
+      url: '/dsh-qq-vault/export?items=im-qqbot.appSecret,memory.db',
     }));
     assert.equal(res.status, 200, res.text);
     const disposition = res.headers['content-disposition'] ?? '';
@@ -221,7 +222,7 @@ test('完整链路：export → preview（拿 token）→ import（凭 token 写
     const { routes } = bootPlugin(env);
 
     // 1) 导出（下载响应本身就是包，测试里另存一份到 backupDir 供导入使用）
-    const exp = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=qqbot.onebot,memory.db' }));
+    const exp = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=im-qqbot.appSecret,memory.db' }));
     assert.equal(exp.status, 200, exp.text);
     const fileName = /filename="([^"]+)"/.exec(exp.headers['content-disposition'])[1];
     const backupDir = path.join(env.root, 'backups', 'qqbot-vault');
@@ -235,7 +236,7 @@ test('完整链路：export → preview（拿 token）→ import（凭 token 写
     assert.equal(pv.status, 200, pv.text);
     assert.ok(Array.isArray(pv.json.items) && pv.json.items.length >= 1, '预览应逐项返回');
     // 自导自入（同机导出再导回）→ 内容一致，应如实报 same（0.4.0 会一律说 replace）
-    assert.equal(pv.json.items.find((i) => i.id === 'qqbot.onebot').action, 'same');
+    assert.equal(pv.json.items.find((i) => i.id === 'im-qqbot.appSecret').action, 'same');
     assert.equal(pv.json.changedCount, 0);
     assert.equal(pv.json.granular === undefined || pv.json.granular === true, true);
     assert.match(pv.json.token, /^[0-9a-f-]{36}$/, '应返回 UUID 形式的一次性确认码');
@@ -263,12 +264,12 @@ test('完整链路：export → preview（拿 token）→ import（凭 token 写
 
     // 6) 正确 token → 真导入
     const imported = await call(routes.get('/dsh-qq-vault/import'), makeReq({
-      url: `/dsh-qq-vault/import?path=${encodeURIComponent(fileName)}&write=1&items=qqbot.onebot&token=${pv.json.token}`,
+      url: `/dsh-qq-vault/import?path=${encodeURIComponent(fileName)}&write=1&items=im-qqbot.appSecret&token=${pv.json.token}`,
     }));
     assert.equal(imported.status, 200, imported.text);
     assert.equal(imported.json.written, true);
     const after = fs.readFileSync(path.join(env.profileDir, 'cordis.patch.yml'), 'utf8');
-    assert.equal(after.split('- id: dsh-qq-bot').length - 1, 1, '不能出现两段');
+    assert.equal(after.split('- id: im-qqbot').length - 1, 1, '不能出现两段');
     assert.ok(fs.readdirSync(env.profileDir).some((n) => n.includes('.bak-vault-')));
 
     // 7) 重放同一个 token 必须拒绝（一次性）
@@ -286,7 +287,7 @@ test('token 与目标文件绑定：换个路径不认', async () => {
   const env = makeEnv();
   try {
     const { routes } = bootPlugin(env);
-    const exp = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=qqbot.onebot' }));
+    const exp = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=im-qqbot.appSecret' }));
     const fileName = /filename="([^"]+)"/.exec(exp.headers['content-disposition'])[1];
     const backupDir = path.join(env.root, 'backups', 'qqbot-vault');
     fs.mkdirSync(backupDir, { recursive: true });

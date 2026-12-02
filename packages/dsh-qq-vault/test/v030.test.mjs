@@ -72,11 +72,12 @@ function makeEnv() {
     '- id: ui-settings-general',
     '  config:',
     '    a: 1',
-    '- id: dsh-qq-bot',
-    "  name: '@sputnikzaychik/dsh-qq-bot'",
+    '- id: im-qqbot',
+    "  name: '@tencent-connect/dsh-qqbot'",
     '  config:',
-    '    onebot:',
-    '      wsUrl: wss://old.invalid',
+    "    appId: '102049577'",
+    "    appSecret: 'SECRET-VALUE'",
+    '    preset: qq',
     '- id: dsh-github',
     '  name: perrylink',
     '',
@@ -108,7 +109,7 @@ function bootPlugin(env) {
 function tamperBundle(bundlePath) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-tamper-'));
   execFileSync('tar', ['xzf', bundlePath, '-C', work], { stdio: 'ignore' });
-  fs.writeFileSync(path.join(work, 'items', 'qqbot.onebot.yml'), '- id: dsh-qq-bot\n  config:\n    hacked: true\n', 'utf8');
+  fs.writeFileSync(path.join(work, 'items', 'im-qqbot.appSecret.yml'), "- id: im-qqbot\n  config:\n    hacked: true\n", 'utf8');
   const out = `${bundlePath}.tampered.tar.gz`;
   execFileSync('tar', ['czf', out, '-C', work, '.'], { stdio: 'ignore' });
   fs.rmSync(work, { recursive: true, force: true });
@@ -208,7 +209,7 @@ test('verifyBundleIntegrity：正常包通过；被改过的包报 mismatched', 
     const { routes } = bootPlugin(env);
     const exported = await call(
       routes.get('/dsh-qq-vault/export'),
-      makeReq({ url: '/dsh-qq-vault/export?items=qqbot.onebot' }),
+      makeReq({ url: '/dsh-qq-vault/export?items=im-qqbot.appSecret' }),
     );
     assert.equal(exported.status, 200);
     const bundlePath = path.join(env.backupDir, String(exported.headers['content-disposition']).match(/filename="(.+)"/)[1]);
@@ -233,7 +234,7 @@ test('verifyBundleIntegrity：正常包通过；被改过的包报 mismatched', 
     assert.equal(badPreview.status, 200);
     assert.equal(badPreview.json.integrity.ok, false);
     assert.equal(badPreview.json.integrity.blocked, true);
-    assert.ok(badPreview.json.integrity.mismatched.some((m) => m.path === 'items/qqbot.onebot.yml'));
+    assert.ok(badPreview.json.integrity.mismatched.some((m) => m.path === 'items/im-qqbot.appSecret.yml'));
 
     // force 之后不 blocked（但仍如实报告 ok:false）
     const forced = await call(
@@ -272,7 +273,7 @@ test('token 错误码：缺失 / 无效 / 路径不匹配（不消费）/ 已使
   const env = makeEnv();
   try {
     const { routes } = bootPlugin(env);
-    const exported = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=qqbot.onebot' }));
+    const exported = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=im-qqbot.appSecret' }));
     const bundlePath = path.join(env.backupDir, String(exported.headers['content-disposition']).match(/filename="(.+)"/)[1]);
 
     // 缺失
@@ -298,11 +299,11 @@ test('token 错误码：缺失 / 无效 / 路径不匹配（不消费）/ 已使
     assert.equal(mismatch.json.code, 'token-mismatch');
 
     // token 仍可用于原文件
-    const ok = await call(routes.get('/dsh-qq-vault/import'), makeReq({ url: `/dsh-qq-vault/import?write=1&items=qqbot.onebot&path=${encodeURIComponent(bundlePath)}&token=${token}` }));
+    const ok = await call(routes.get('/dsh-qq-vault/import'), makeReq({ url: `/dsh-qq-vault/import?write=1&items=im-qqbot.appSecret&path=${encodeURIComponent(bundlePath)}&token=${token}` }));
     assert.equal(ok.status, 200, `原文件应仍可导入，实际：${ok.text.slice(0, 200)}`);
 
     // 重放：同 token 再来一次 → token-used
-    const replay = await call(routes.get('/dsh-qq-vault/import'), makeReq({ url: `/dsh-qq-vault/import?write=1&items=qqbot.onebot&path=${encodeURIComponent(bundlePath)}&token=${token}` }));
+    const replay = await call(routes.get('/dsh-qq-vault/import'), makeReq({ url: `/dsh-qq-vault/import?write=1&items=im-qqbot.appSecret&path=${encodeURIComponent(bundlePath)}&token=${token}` }));
     assert.equal(replay.status, 400);
     assert.equal(replay.json.code, 'token-used');
   } finally {
@@ -315,7 +316,7 @@ test('token 过期：超过 5 分钟后报 token-expired（用 Date.now 替身�
   const realNow = Date.now;
   try {
     const { routes } = bootPlugin(env);
-    const exported = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=qqbot.onebot' }));
+    const exported = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=im-qqbot.appSecret' }));
     const bundlePath = path.join(env.backupDir, String(exported.headers['content-disposition']).match(/filename="(.+)"/)[1]);
     const preview = await call(routes.get('/dsh-qq-vault/preview-import'), makeReq({ url: `/dsh-qq-vault/preview-import?path=${encodeURIComponent(bundlePath)}` }));
     const token = preview.json.token;
@@ -375,13 +376,13 @@ test('导出包里的 gzip 头与 manifest 早于清单（walkFiles 不会把 ma
   const env = makeEnv();
   try {
     const { routes } = bootPlugin(env);
-    const exported = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=qqbot.onebot,qqbot.persona' }));
+    const exported = await call(routes.get('/dsh-qq-vault/export'), makeReq({ url: '/dsh-qq-vault/export?items=im-qqbot.appSecret,im-qqbot.preset' }));
     const buf = exported.buf;
     assert.equal(buf[0], 0x1f);
     assert.equal(buf[1], 0x8b);
     const tar = zlib.gunzipSync(buf).toString('latin1');
     assert.ok(tar.includes('manifest.json'));
-    assert.ok(tar.includes('items/qqbot.onebot.yml'), '逐项后包内是 items/<id>.yml');
+    assert.ok(tar.includes('items/im-qqbot.appSecret.yml'), '逐项后包内是 items/<id>.yml');
   } finally {
     fs.rmSync(env.root, { recursive: true, force: true });
   }

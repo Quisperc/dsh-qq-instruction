@@ -156,7 +156,6 @@ window.__ModuleLoader__.load({
       { key: 'keepFiles', label: '保留文件数', type: 'number', hint: '按修改时间删最旧的；0 = 不清理' },
 
       { group: '限制' },
-      { key: 'ownerOnly', label: '仅拥有者', type: 'bool', hint: '从 QQ 消息头的「身份:拥有者」判断；解析不到就拒' },
       { key: 'maxChars', label: '字数上限', type: 'number' },
       { key: 'maxPerHour', label: '每小时条数', type: 'number', hint: '0 = 不限' },
       { key: 'cooldownSec', label: '冷却（秒）', type: 'number' },

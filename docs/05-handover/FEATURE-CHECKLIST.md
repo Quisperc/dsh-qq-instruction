@@ -14,7 +14,7 @@
 
 ## 0. 动手前（10 分钟，能省一天）
 
-- [ ] 查 [`../04-explanation/architecture.md`](../04-explanation/architecture.md) §6「设计→实现落点对照表」：**目标能力是否已由插件配置提供？是就别写代码**
+- [ ] 查 [`../03-reference/plugin-inventory.md`](../03-reference/plugin-inventory.md) 与 [`../03-reference/tool-surface.md`](../03-reference/tool-surface.md)：**目标能力是否已由现有插件/工具提供？是就别写代码**
 - [ ] 查 [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md) §3.1 决策树，选定路线（A 配置 / B 新工具插件 / C 人格卡 / D 上游 PR / E 本地私有）
 - [ ] 全仓库 `grep` 该关键词，确认**没有半成品**或已废弃的旧实现（本仓库踩过：`qq-restrict` 行删了但文档还在教）
 - [ ] 确认改动是否会碰到**正在用的会话/配置**；会的话先在不重要的会话验证（踩过：改会话头导致机器人全线不可用）
@@ -89,7 +89,7 @@
 | 架构/角色/链路 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) |
 | 配置键、操作步骤、排障 | [`OPERATIONS.md`](./OPERATIONS.md) |
 | 代码/测试/提交约定 | [`CONVENTIONS.md`](./CONVENTIONS.md) |
-| 配置字段、工具面、能力矩阵 | [`../03-reference/`](../03-reference/)（`config-schema` / `tool-surface` / `plugin-inventory`） |
+| 配置字段、工具面、能力矩阵 | [`../03-reference/`](../03-reference/)（`tool-surface` / `plugin-inventory` / `preset-qq-contract`） |
 | 插件对外行为 | 该包的 `README.md`（**市场详情页读的就是它**，见 [`../../market/README.md`](../../market/README.md) §1.6） |
 | 版本/状态变化 | 根 [`../../README.md`](../../README.md) 状态表 + [`../../market/README.md`](../../market/README.md) 状态表 |
 

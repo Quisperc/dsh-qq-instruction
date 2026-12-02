@@ -75,7 +75,7 @@ test('真机：cleanup 默认 dry-run（不删）', { skip: !LIVE }, async () =>
 });
 
 test('真机：export 是 gzip 附件', { skip: !LIVE }, async () => {
-  const res = await httpRequest(`${BASE}/dsh-qq-vault/export?items=qqbot.onebot`);
+  const res = await httpRequest(`${BASE}/dsh-qq-vault/export?items=im-qqbot.appId`);
   assert.equal(res.status, 200);
   assert.match(String(res.headers['content-type'] || ''), /gzip/);
   assert.match(String(res.headers['content-disposition'] || ''), /attachment/);
@@ -84,7 +84,7 @@ test('真机：export 是 gzip 附件', { skip: !LIVE }, async () => {
   // 解出来应包含 manifest
   const tar = zlib.gunzipSync(res.body).toString('latin1');
   assert.ok(tar.includes('manifest.json'));
-  assert.ok(tar.includes('items/qqbot.onebot.yml'), '逐项后包内是 items/<id>.yml');
+  assert.ok(tar.includes('items/im-qqbot.appId.yml'), '逐项后包内是 items/<id>.yml');
 });
 
 test('真机：非 GET 一律 405（平台护栏）', { skip: !LIVE }, async () => {

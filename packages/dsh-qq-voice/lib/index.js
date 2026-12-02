@@ -16,11 +16,11 @@ import path from 'node:path';
 
 import { Config, readConfig, resolveApiKey, resolveSeed, resolveVoice, toolsEnabled } from './config.js';
 import { RATE_RANGE, PITCH_RANGE, VOLUME_RANGE, resolveTone } from './config.js';
-import { checkOwner, createThrottle, parseSpeaker } from './guard.js';
+import { createThrottle } from './guard.js';
 import { synthesize, loadAudio, truncateText } from './tts.js';
 
 export { Config, readConfig, resolveApiKey, toolsEnabled, resolveVoice, resolveSeed };
-export { parseSpeaker, checkOwner, createThrottle };
+export { createThrottle } from './guard.js';
 export { synthesize, loadAudio, truncateText };
 
 export const name = 'dsh-qq-voice';
@@ -253,17 +253,7 @@ export function createVoiceTool(deps) {
       const rawText = typeof args?.text === 'string' ? args.text.trim() : '';
       if (rawText === '') return { ok: false, error: 'text 不能为空' };
 
-      // 2) 发言人：只在 ownerOnly 开启时校验。
-      //    官方协议的消息头（私聊无前缀、群聊只有 [昵称 (openid)]）不含「身份」字段，
-      //    所以 ownerOnly=true 时应明确拒绝（而不是猜测放行）；ownerOnly=false 时
-      //    准入交给官方插件的 OpenID 白名单（access.c2cAllow / groupAllow）。
-      if (cfg.ownerOnly === true) {
-        const speaker = parseSpeaker(lastUserText(exec?.agent));
-        const allowed = checkOwner({ speaker, ownerOnly: true });
-        if (allowed.ok !== true) return { ok: false, error: allowed.error };
-      }
-
-      // 3) 节流：放在合成之前——被限流时不该先花掉一次 TTS 调用。
+      // 2) 节流：放在合成之前——被限流时不该先花掉一次 TTS 调用。
       const gate = deps.throttle.check();
       if (gate.ok !== true) return { ok: false, error: gate.error, retryAfterSec: gate.retryAfterSec };
 

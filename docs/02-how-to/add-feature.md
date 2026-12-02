@@ -21,7 +21,7 @@
 │   └─ 路线 C：改人格卡
 │
 ├─ 想支持新的聊天协议 / 新的消息类型
-│   └─ 路线 D：给 dsh-qq-bot 提 PR（不要自己分叉）
+│   └─ 路线 D：给官方插件 @tencent-connect/dsh-qqbot 提 PR（不要自己分叉）
 │
 └─ 只在你这台机器上生效的私人规则
     └─ 路线 E：本地策略插件（不发布、不污染上游）
@@ -193,12 +193,12 @@ ln -sfn /path/to/dsh-tool-weather $DSH_HOME/profiles/web/node_modules/dsh-tool-w
 
 ## 五、路线 D：协议层改动 → 提上游 PR
 
-**不要自己分叉 `dsh-qq-bot`。**分叉的代价是以后每次上游更新你都要手动合并，而协议适配层恰恰是最容易出安全问题的地方。
+**不要自己分叉 `@tencent-connect/dsh-qqbot`。**分叉的代价是以后每次上游更新你都要手动合并，而协议适配层恰恰是最容易出安全问题的地方。
 
 | 你的需求 | 应该去哪 |
 |---|---|
-| 支持新的聊天协议（微信、Telegram） | 给 `dsh-qq-bot` 提 PR，新增 Transport Adapter |
-| 新的 QQ 消息段类型 | 同上 |
+| 支持新的聊天协议（微信、Telegram） | 给官方插件提 PR（新增 Transport / 新协议适配） |
+| 新的 QQ 消息段类型 | 同上（先看平台是否已支持） |
 | 新的群管理动作 | 同上 |
 | 通用安全/审批/审计能力 | 优先提给 DSH 核心或桥接插件 |
 
@@ -266,6 +266,6 @@ dsh plugin --profile web add file:$DSH_HOME/plugins/dsh-house-rules
 | 换个群、改白名单 | A | `../../config/cordis.patch.yml` |
 | 让它能查快递 | B | 新 npm 包 + `dsh plugin add` |
 | 让它说话更毒舌 | C | `../../persona/whale.md` |
-| 让它支持发视频 | D | 给 `dsh-qq-bot` 提 PR |
+| 让它支持发视频 | D | 给 `@tencent-connect/dsh-qqbot` 提 PR（平台侧能力先确认） |
 | 加公司内部的黑话过滤 | E | `$DSH_HOME/plugins/` 下私有包 |
-| 调 TTS 语气池 | C + A | `../../persona/whale.md` + `../03-reference/tts.md` |
+| 调 TTS 语气 | C + A | `../../persona/whale.md` + `- id: dsh-qq-voice` 的 `requestTemplate` |

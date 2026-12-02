@@ -61,7 +61,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   maxChars: 300,
   maxPerHour: 6,
   cooldownSec: 10,
-  ownerOnly: true,
   timeoutMs: 60000,
   requestTemplate: '',
 });
@@ -121,8 +120,6 @@ export const Config = Schema.object({
     .description('每小时最多发几条语音（0 = 不限）'),
   cooldownSec: Schema.number().default(DEFAULT_CONFIG.cooldownSec).volatile()
     .description('两条语音之间的最小间隔（秒）'),
-  ownerOnly: Schema.boolean().default(DEFAULT_CONFIG.ownerOnly).volatile()
-    .description('仅拥有者可用（从 QQ 消息头的「身份:拥有者」判断；解析不到就拒绝）'),
   timeoutMs: Schema.number().default(DEFAULT_CONFIG.timeoutMs).volatile()
     .description('单次「合成 + 下载」的总超时（毫秒）；发送由 qqbot_send_file 自己管'),
   requestTemplate: Schema.string().default(DEFAULT_CONFIG.requestTemplate).volatile()
@@ -398,7 +395,6 @@ export function readConfig(rawConfig) {
     // 0 在这里有语义（不限），所以单独处理，不能和 maxChars 共用下限
     maxPerHour: Math.max(0, Math.floor(num(plain.maxPerHour, DEFAULT_CONFIG.maxPerHour, { min: 0, max: 1000 }))),
     cooldownSec: Math.max(0, num(plain.cooldownSec, DEFAULT_CONFIG.cooldownSec, { min: 0, max: 3600 })),
-    ownerOnly: bool(plain.ownerOnly, DEFAULT_CONFIG.ownerOnly),
     timeoutMs: Math.max(1000, Math.floor(num(plain.timeoutMs, DEFAULT_CONFIG.timeoutMs, { min: 1000, max: 600000 }))),
     requestTemplate: str(plain.requestTemplate, DEFAULT_CONFIG.requestTemplate),
   };

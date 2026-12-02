@@ -6,7 +6,7 @@
  * 自相矛盾的组合（关了还要隐藏？），两个布尔能拼出 4 种状态、其中 1 种没意义。
  * 改成一个三值枚举后，面板上不会出现"配了也不生效"的组合。
  *
- * DSH 的机制（读 dsh-qq-bot@0.12.8 源码核对过）：
+ * DSH 的机制（读宿主插件源码核对过）：
  *   - 插件导出 `Config`（schemastery schema），DSH 拿它当设置表单的数据源；
  *   - 标 `.volatile()` 的字段可以**热改**：写回 profile 的 `cordis.patch.yml`，
  *     不重挂插件，下一回合读到的就是新值；
@@ -36,12 +36,12 @@ export const DEFAULT_MODE = 'hide';
 /**
  * 出厂白名单：人格聊天需要的最小集（23 项）。
  *
- * 刻意**不含** `web_search` / `web_fetch`：`dsh-qq-bot` 自带的 `qq_websearch` /
+ * 刻意**不含** `web_search` / `web_fetch`：QQ 场景不需要通用联网工具，
  * `qq_webfetch` 是同一件事的完成版（带多引擎与代理配置）。两个等价工具同时在场，
  * 只会让模型每次联网都犹豫一下，还多占 token。
  *
  * `read_image` 必须留：识图唯一可用通路就是让 agent 打开落盘原图
- * （qq-bot 自带的「描述注入」实测空返回，见仓库 patches/ 的记录）。
+ * （旧插件的「描述注入」实测空返回，已随协议迁移整体移除）。
  *
  * 改之前先想清楚「群友能不能借它搞事」：QQ 自有工具在插件内部还有拥有者/管理员二次鉴权，
  * 而 shell、子代理、后台任务这类根本不在名单里。
@@ -73,7 +73,7 @@ export const DEFAULT_ALLOW = Object.freeze([...CORE_ALLOW, ...OPTIONAL_ALLOW]);
  * preset 的 id —— **由包内 `cordis.patch.yml` 的条目 id 决定**，不是配置项。
  *
  * 想改名是可以的，但要同时改三处（见 README）：patch 的条目 id、preset 的 `config.id`、
- * 以及 `dsh-qq-bot` 的 `agentPresetCustom`。做成面板字段就变成"改了必然坏"的假旋钮：
+ * 以及官方插件的 `preset`（它指向本插件提供的 preset）。做成面板字段就变成"改了必然坏"的假旋钮：
  * `agentPresetCustom` 是拿字符串去 registry 查的，指不到就是每条 QQ 消息内部错误。
  */
 export const PRESET_ID = 'qq';

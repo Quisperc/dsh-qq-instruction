@@ -10,12 +10,11 @@ import assert from 'node:assert/strict';
 
 import { Config, DEFAULT_CONFIG, normalizeSeed, normalizeVoices, readConfig, resolveApiKey, resolveSeed, resolveVoice, SEED_LIMIT, toolsEnabled, resolveTone, RATE_RANGE, PITCH_RANGE, VOLUME_RANGE } from '../lib/config.js';
 
-test('出厂默认值：默认关闭、manual、ownerOnly、每小时 6 条', () => {
+test('出厂默认值：默认关闭、每小时 6 条', () => {
   const cfg = readConfig({});
   assert.equal(cfg.enabled, false);
   assert.equal(cfg.outDir, DEFAULT_CONFIG.outDir);
   assert.equal(cfg.keepFiles, 20);
-  assert.equal(cfg.ownerOnly, true);
   assert.equal(cfg.maxPerHour, 6);
   assert.equal(cfg.cooldownSec, 10);
   assert.equal(cfg.maxChars, 300);

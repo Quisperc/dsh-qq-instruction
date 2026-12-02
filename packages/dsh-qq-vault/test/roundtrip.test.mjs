@@ -23,16 +23,15 @@ const PATCH = `# 顶部注释：迁移时要保住
 - id: ui-settings-general
   config:
     welcomeNoticeVersion: 1
-- id: dsh-qq-bot
-  name: '@sputnikzaychik/dsh-qq-bot'
+- id: im-qqbot
+  name: '@tencent-connect/dsh-qqbot'
   config:
-    onebot:
-      wsUrl: wss://old.invalid
-      accessToken: TOKEN-FROM-SOURCE
-    # reply 上面的注释
-    reply:
-      enabled: true
-      chunkMinChars: 10
+    appSecret: TOKEN-FROM-SOURCE
+    preset: qq
+    # access 上面的注释
+    access:
+      c2cMode: open
+      groupMode: open
 - id: dsh-github
   name: '@perrylink/dsh-github'
 `;
@@ -57,7 +56,7 @@ function makeTarget(root) {
   fs.mkdirSync(profileDir, { recursive: true });
   fs.writeFileSync(
     path.join(profileDir, 'cordis.patch.yml'),
-    `${PATCH.replace('wss://old.invalid', 'wss://target.invalid').replace('TOKEN-FROM-SOURCE', 'TOKEN-TARGET')}\n`,
+    `${PATCH.replace("preset: qq", "preset: standard").replace('TOKEN-FROM-SOURCE', 'TOKEN-TARGET')}\n`,
     'utf8',
   );
   const workspace = path.join(root, 'QQ_msg');
@@ -75,12 +74,12 @@ test('全链路：导出两项 → 预览逐项 → 只应用其中一项', () =
     const dst = makeTarget(dstRoot);
     const beforeText = fs.readFileSync(dst.patchPath, 'utf8');
 
-    // —— 导出两项：onebot（要应用）+ reply（不应用）——
-    const exported = runExport({ items: ['qqbot.onebot', 'qqbot.reply', 'memory.db'], paths: src, outDir });
+    // —— 导出三项：appSecret（要应用）+ access.c2cMode（不应用）+ memory ——
+    const exported = runExport({ items: ['im-qqbot.appSecret', 'im-qqbot.access.c2cMode', 'memory.db'], paths: src, outDir });
     assert.equal(exported.ok, true, exported.error);
     assert.deepEqual(
       exported.files.map((file) => file.path).sort(),
-      ['items/qqbot.onebot.yml', 'items/qqbot.reply.yml', 'memory/memory.db'],
+      ['items/im-qqbot.access.c2cMode.yml', 'items/im-qqbot.appSecret.yml', 'memory/memory.db'],
     );
 
     // —— 预览：不写盘，逐项给出动作 ——
@@ -89,25 +88,25 @@ test('全链路：导出两项 → 预览逐项 → 只应用其中一项', () =
     assert.equal(fs.readFileSync(dst.patchPath, 'utf8'), beforeText, '预览必须不改任何文件');
     assert.deepEqual(
       preview.items.map((item) => `${item.id}:${item.action}`),
-      ['qqbot.onebot:replace', 'qqbot.reply:same', 'memory.db:replace'],
+      ['im-qqbot.access.c2cMode:same', 'im-qqbot.appSecret:replace', 'memory.db:replace'],
     );
-    assert.equal(preview.changedCount, 2, 'onebot 与 memory 需要替换，reply 目标已一致');
+    assert.equal(preview.changedCount, 2, 'appSecret 与 memory 需要替换，c2cMode 目标已一致');
 
-    // —— 只应用 onebot（不选 reply、不选 memory）——
-    const imported = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['qqbot.onebot'] });
+    // —— 只应用 appSecret（不选 c2cMode、不选 memory）——
+    const imported = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['im-qqbot.appSecret'] });
     assert.equal(imported.ok, true, imported.error);
     assert.deepEqual(imported.failed, []);
 
     const after = fs.readFileSync(dst.patchPath, 'utf8');
     assert.ok(after.includes('TOKEN-FROM-SOURCE'), '勾选的项应被替换');
     assert.ok(!after.includes('TOKEN-TARGET'), '旧值应被替换');
-    assert.ok(after.includes('wss://old.invalid'));
+    assert.ok(after.includes('TOKEN-FROM-SOURCE'));
     // 没勾的项与注释一字不改
     assert.ok(after.includes('# 顶部注释：迁移时要保住'));
-    assert.ok(after.includes('# reply 上面的注释'));
+    assert.ok(after.includes('# access 上面的注释'));
     assert.ok(after.includes('- id: ui-settings-general'));
     assert.ok(after.includes('- id: dsh-github'));
-    assert.equal(after.split(ENTRY.qqBot).length - 1, 1, '不能出现两段 dsh-qq-bot');
+    assert.equal(after.split(ENTRY.imQqbot).length - 1, 1, '不能出现两段 im-qqbot');
     // 记忆库没被碰
     assert.equal(fs.readFileSync(dst.dbPath, 'utf8'), 'OLD-TARGET-DB', '没勾 memory 就不该动记忆库');
 
@@ -128,7 +127,7 @@ test('只应用 memory：配置一个字节都不改', () => {
     const dst = makeTarget(dstRoot);
     const beforeText = fs.readFileSync(dst.patchPath, 'utf8');
 
-    const exported = runExport({ items: ['qqbot.onebot', 'memory.db'], paths: src, outDir });
+    const exported = runExport({ items: ['im-qqbot.appSecret', 'memory.db'], paths: src, outDir });
     const imported = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['memory.db'] });
     assert.equal(imported.ok, true, imported.error);
     assert.equal(fs.readFileSync(dst.patchPath, 'utf8'), beforeText, '没勾配置项就不该碰配置');
@@ -147,12 +146,12 @@ test('runImport 不传 write 只返回计划，不落盘', () => {
   try {
     const src = makeSource(srcRoot);
     const dst = makeTarget(dstRoot);
-    const exported = runExport({ items: ['qqbot.onebot'], paths: src, outDir });
+    const exported = runExport({ items: ['im-qqbot.appSecret'], paths: src, outDir });
     const before = fs.readFileSync(dst.patchPath, 'utf8');
-    const dry = runImport({ bundlePath: exported.path, paths: dst, items: ['qqbot.onebot'] });
+    const dry = runImport({ bundlePath: exported.path, paths: dst, items: ['im-qqbot.appSecret'] });
     assert.equal(dry.ok, true);
     assert.equal(dry.written, false);
-    assert.deepEqual(dry.wouldWrite, [{ id: 'qqbot.onebot', action: 'replace' }]);
+    assert.deepEqual(dry.wouldWrite, [{ id: 'im-qqbot.appSecret', action: 'replace' }]);
     assert.equal(fs.readFileSync(dst.patchPath, 'utf8'), before);
   } finally {
     for (const dir of [srcRoot, dstRoot, outDir]) fs.rmSync(dir, { recursive: true, force: true });
@@ -180,7 +179,7 @@ test('runExport 没有可导出项时失败但不抛，也不建目录', () => {
     fs.mkdirSync(profileDir, { recursive: true });
     fs.writeFileSync(path.join(profileDir, 'cordis.patch.yml'), '- id: other\n  x: 1\n', 'utf8');
     const paths = resolvePaths({ home: root, profile: 'web', workspace: path.join(root, 'w'), repoRoot: root });
-    const result = runExport({ items: ['qqbot.onebot'], paths, outDir: path.join(root, 'out') });
+    const result = runExport({ items: ['im-qqbot.appSecret'], paths, outDir: path.join(root, 'out') });
     assert.equal(result.ok, false);
     assert.equal(fs.existsSync(path.join(root, 'out')), false, '没有内容就不该建目录');
   } finally {
@@ -195,16 +194,16 @@ test('同一项导入两次是幂等的（第二次应为 same，不再产生差
   try {
     const src = makeSource(srcRoot);
     const dst = makeTarget(dstRoot);
-    const exported = runExport({ items: ['qqbot.onebot'], paths: src, outDir });
+    const exported = runExport({ items: ['im-qqbot.appSecret'], paths: src, outDir });
 
-    const first = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['qqbot.onebot'] });
+    const first = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['im-qqbot.appSecret'] });
     assert.equal(first.ok, true, first.error);
     const afterFirst = fs.readFileSync(dst.patchPath, 'utf8');
 
     const preview2 = previewImport({ bundlePath: exported.path, paths: dst });
-    assert.equal(preview2.items.find((item) => item.id === 'qqbot.onebot').action, 'same');
+    assert.equal(preview2.items.find((item) => item.id === 'im-qqbot.appSecret').action, 'same');
 
-    const second = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['qqbot.onebot'] });
+    const second = runImport({ bundlePath: exported.path, paths: dst, write: true, items: ['im-qqbot.appSecret'] });
     assert.equal(fs.readFileSync(dst.patchPath, 'utf8'), afterFirst, '第二次导入不该再改变文件');
     // 显式勾选了未变的项：允许（无害重写），但文件必须一字节不变
     assert.equal(second.ok, true, '显式选中未变项应成功而不是报错');

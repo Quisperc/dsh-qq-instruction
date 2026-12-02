@@ -4,6 +4,32 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.0.0] - 2026-12-02（全面对齐官方协议：删旧文档、vault 重写、voice 去身份判定）
+
+> 用户拍板「不考虑兼容以前旧版」，本次做**彻底清理**而非增量兼容。
+
+### Removed — 文档
+- 删除：`02-how-to/configure-napcat.md`、`03-reference/config-schema.md`、`03-reference/tts.md`、`04-explanation/architecture.md`
+- `capability-report.md` / `feature-matrix.md` 改为历史占位页（ADR-007 仍引用它们，直接删会断链）
+- 全库清除 NapCat/qapi/6199/双 WS 纪律/QQ 号白名单
+
+### Changed — dsh-qq-vault 0.7.0
+- 配置项清单改为官方协议三段：`im-qqbot.*`（含 `access.*`/`sendFile.*` 二级项）、`whale.*`、`voice.*`
+- 导出预览对 `appSecret`/`apiKey` **脱敏**（路径白名单 + 内容正则双条件），包内保留原值以支持还原
+- 删除一切 `dsh-qq-bot`/`persona.text`/`wsUrl`/`allowGroups` 逻辑；测试 100 项
+
+### Changed — dsh-qq-voice 0.5.0
+- **删除 `ownerOnly` 与全部消息头解析**：官方协议没有身份字段，准入完全交给官方插件的 OpenID 白名单
+- `lib/guard.js` 只保留节流；`parseSpeaker`/`checkOwner`/OneBot 正则整体移除
+- 测试 80 项（去掉身份用例，新增「不再校验发言人」）
+
+### Changed — dsh-qq-whale 0.16.1
+- 清理源码/配置/日志里所有旧协议措辞（qq-bot、agentPresetCustom、proactive 节流等）
+
+### Docs
+- `ARCHITECTURE.md` 新增 §10「已验证能力清单」（7 条带证据形态 + 4 条未验证）
+- `OPERATIONS.md` 卸载矩阵改为四步顺序表；`01-tutorial/` 三篇重写为官方流程
+
 ## [1.43.0] - 2026-12-02（工具面收窄按官方语义重写，见 ADR-015）
 
 ### Fixed — dsh-qq-whale 0.16.1

@@ -8,7 +8,7 @@
  *   现在所有参数走 query string；上传端点直接删掉（GET 带不了 body），
  *   导入只接受「服务器上已有文件的路径」，先由 preview 换一次性 token，再凭 token 执行。
  *
- * 安全（照抄 dsh-qq-bot 的结论，见它 lib/gateway/route-auth.js 的注释）：
+ * 安全（沿用社区插件的结论，见其 lib/gateway/route-auth.js 的注释）：
  *   插件具名路由在 DSH 鉴权层**之前**被处理 —— `/api/*` 回 401 而 `/dsh-qq-vault/*` 回 200。
  *   所以这里自己加两道闸：同源校验 + `connection.browserAuth.isAuthenticated()`。
  *   拿不到 browserAuth 时只做同源校验并告警一次（老版本 DSH / 桌面端没有鉴权层）。
@@ -138,8 +138,8 @@ function queryOf(req) {
 }
 
 /**
- * `?items=qqbot.onebot,qqbot.group` → 数组；空值返回 undefined（= 全部）。
- * 0.5.0 起用 item id 取代原来的 include 键（config/persona/memory/whaleConfig）。
+ * `?items=im-qqbot.appId,im-qqbot.access.c2cMode` → 数组；空值返回 undefined（= 全部）。
+ * item id = 插件段前缀 + 点号路径（一级键或二级键）。
  */
 function itemsOf(params) {
   const raw = params.get('items');
@@ -435,11 +435,11 @@ export function apply(ctx, rawConfig) {
         skipped: Object.entries(SKIPPED).map(([key, meta]) => ({ key, ...meta })),
         // 说清楚每一项到底备份的是什么，避免再出现「备份了人格卡却没生效」的误解
         effective: {
-          persona: 'config 里的 persona 块（含 persona.text，导入时整块写回配置）',
-          config: 'dsh-qq-bot 段的各个一级配置项（token / QQ 号 / 群号在各自项里）',
+          persona: 'persona/whale.md（人设卡编辑真源，导入时整文件写回仓库）',
+          official: 'im-qqbot 段的 AppID/密钥、preset、cwd、准入、媒体、视觉、发文件等配置项',
           memory: 'QQ_msg/.dsh-meow/memory.db',
-          whaleConfig: 'dsh-qq-whale 段的各个一级配置项',
-          voiceConfig: 'dsh-qq-voice 段的各个一级配置项（含 TTS key / NapCat token / 复刻音色 id）',
+          whaleConfig: 'dsh-qq-whale 段的 enabled / mode / allowTools',
+          voiceConfig: 'dsh-qq-voice 段的 TTS 端点、音色、key、落盘与节流参数',
         },
         backupDir: paths.backupDir,
         upload: { supported: uploadSupported, path: `/api${ROUTE_PREFIX}/upload` },

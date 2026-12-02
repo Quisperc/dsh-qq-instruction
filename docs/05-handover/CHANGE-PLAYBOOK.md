@@ -45,7 +45,7 @@
 | `lib/index.js` | `export const name` / `inject`（**用到的服务必须声明**）/ `Config` / `apply`；资源注册一律 `ctx.effect(() => …)` |
 | `lib/client/settings.js` | 有设置页时：注入 `plugins.bundle.config`（key = 包名），用 `ctx.configForms.get(entryId)` |
 | `locale/{en,zh}.json` | `meta.title` + `meta.description`（**中英都要**）；详情页缺 `meta.detail` 时回退包 README |
-| `docs/DETAIL.md`（**建议项**） | 想要带图详情页时加：`meta.detail` 指 `docs/DETAIL.md`（zh 指 `docs/DETAIL.zh.md`），文档**恰好一行** `![alt](preview.svg)`，图 `640×300` 且不含文字；规格与合规判定见 [PLUGIN-SPEC-COMPLIANCE](../03-reference/PLUGIN-SPEC-COMPLIANCE.md) |
+| `docs/DETAIL.md`（**建议项**） | 想要带图详情页时加：`meta.detail` 指 `docs/DETAIL.md`（zh 指 `docs/DETAIL.zh.md`），文档**恰好一行** 一张 `preview.svg` 引用（示例格式：图片语法一行、图 640×300、不含文字），图 `640×300` 且不含文字；规格与合规判定见 [PLUGIN-SPEC-COMPLIANCE](../03-reference/PLUGIN-SPEC-COMPLIANCE.md) |
 | `icon.svg` | 矢量、≤256 KiB、含 `viewBox`；顶层 `icon` 字段优先于 `./icon` 导出 |
 | `test/package-meta.test.mjs` | 锁元信息完整性、exports 指向真实文件、files 清单、图标、locale、无 lockfile |
 | 装到 profile | 软链 + `dependencies` + `dsh.profile.bundles` **三步**，且**包目录里建 `node_modules` 软链**指向 profile（软链挂载按真实路径解析，缺了工具不注册） |
@@ -136,7 +136,7 @@
 
 ### G. 文档类变更
 
-| 何时写 ADR | 判据：**不可逆的取舍**、**否决了明显更简单的方案**、**踩过事故后定的红线**。现 ADR 001–013 |
+| 何时写 ADR | 判据：**不可逆的取舍**、**否决了明显更简单的方案**、**踩过事故后定的红线**。现行 ADR-014（迁移）/ ADR-015（工具面语义）；001–013 为历史 |
 | 编号 | 只增不改；旧结论保留并标注被谁取代（`docs/04-explanation/decisions/README.md` 的状态列） |
 | 六处同步 | `docs/README.md` 索引、`docs/05-handover/*`、`docs/03-reference/*`、包 README、根 README 状态表、`CHANGELOG.md` |
 | 状态标记 | ✅现行 / ⚠️部分过期 / 🕰️已过期 / 📖未来参考 / 🚚已迁移 |
@@ -165,7 +165,7 @@
 | 白名单 | 从 `packages/dsh-qq-whale/lib/config.js` 的 `DEFAULT_ALLOW` 移除 + 改 `test/config.test.mjs` 条数 |
 | 文档 | `docs/03-reference/tool-surface.md`、`plugin-inventory.md`、`preset-qq-contract.md`、README 状态表 |
 | 市场 | 版本升 + 重建索引（旧版本条目保留，便于回退） |
-| **危险面** | 若涉及 preset id / `agentPresetCustom`：**先让用户把 `agentPresetCustom` 清空**，再卸插件，否则每条 QQ 消息回「内部错误」 |
+| **危险面** | 若涉及 whale 的 preset：**先把 `im-qqbot.preset` 改成 `standard`**，再卸插件，否则每条 QQ 消息回「内部错误」（顺序见 [OPERATIONS §10](./OPERATIONS.md)） |
 | 标记 | 文档里标 `🕰️已过期` 或 `stale`，不要静默删除（历史结论有价值） |
 
 ### 通用坑：装到长生命周期对象上的钩子
@@ -206,7 +206,7 @@
 |---|---|---|
 | 这个参数该做成**配置**还是**让模型决定**？ | **稳定性 / 安全 / 费用** → 配置；**表达 / 情绪 / 长度 / 这次想怎么说** → 工具参数（模型自决） | 例：`ttsVoice`/`seed`/`style` 交给模型；`maxPerHour`、`ownerOnly`、端点与 key 留配置 |
 | 说明该写进**系统提示**还是**工具描述**？ | **默认工具描述**——schema 每轮随请求下发，零额外上下文，且只在相关时被读到；preset 的 `persona.prefix` 只有 **60 字**预算且是风格锚点，塞说明会污染人格 | 只有「跨所有工具都该遵守的价值观」才进系统提示 |
-| 这个改动算不算**侵入式**？ | 会不会动到用户**没勾选、没同意**的数据 | 反例：整段替换 `dsh-qq-bot` 配置（会连 token 一起覆盖）；正例：vault 逐项导入，只写勾选项、其余逐字不动 |
+| 这个改动算不算**侵入式**？ | 会不会动到用户**没勾选、没同意**的数据 | 反例：整段替换 `im-qqbot` 配置（会连 appSecret 一起覆盖）；正例：vault 逐项导入，只写勾选项、其余逐字不动 |
 
 ---
 
@@ -214,8 +214,8 @@
 
 | 插件 | 版本 | 能力 | ADR |
 |---|---|---|---|
-| `dsh-qq-whale` | 0.14.0 | 注册 `preset-qq`（9 行）；工具面收窄（`mode: off/guard/hide` + `allowTools` 25 项）；设置页两项 | 003 / 007 / 008 / 009 / 010 / 011 / 012 |
-| `dsh-qq-vault` | 0.6.0 | 设置页逐项导出/导入（`qqbot.*` 19 项 + `voice.*` 17 项 + 人格 + 记忆）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
-| `dsh-qq-voice` | 0.2.0 | `qq_voice` 工具：TTS 合成 + 自建只发不收 WS 发 `record`；音色/seed/style 由模型自决；owner + 群白名单 + 6 条/时 | 013 |
+| `dsh-qq-whale` | 0.16.1 | 注册 `preset-qq`（人设卡进 `persona.prefix`）；工具面收窄（scoped 校验 + 全局 `deny`，白名单 16 项）；新会话自动归组；设置页两项 | 014 / 015 |
+| `dsh-qq-vault` | 0.6.1 | 设置页逐项导出/导入（`im-qqbot` / `whale` / `voice` 配置 + 人格卡）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
+| `dsh-qq-voice` | 0.4.2 | `qq_voice` 工具：**只做 TTS 合成并落盘**返回 path，发送交 `qqbot_send_file`；音色/seed/style 由模型自决；6 条/时 + 冷却 | 014 / 015 |
 
-**外部依赖**：`@sputnikzaychik/dsh-qq-bot`（NapCat/OneBot 链路，入站丢 record、出站支持但无入口）、DSH 官方 STT（SenseVoice，已挂载未接）。
+**外部依赖**：`@tencent-connect/dsh-qqbot 0.5.5`（官方协议，自带 STT 与 `sendVoice`；DSH 官方 SenseVoice 未使用）。

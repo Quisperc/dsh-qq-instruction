@@ -5,7 +5,7 @@
  * preset id 不在这里出现：它由包内 `cordis.patch.yml` 的条目 id 决定，
  * 做成输入框就是一个"改了必然坏"的假旋钮（改名要同时改三处，见 README）。
  *
- * 格式由 DSH 的客户端模块加载器决定（照抄 dsh-qq-bot 的契约）：
+ * 格式由 DSH 的客户端模块加载器决定（照抄宿主插件的契约）：
  *   window.__ModuleLoader__.load({ id, factory: (require) => module.exports })
  *   - `id` **必须等于 npm 包名**，否则报 "loaded without registering"，整个客户端半加载失败；
  *   - 只有 `react` 是外部依赖。

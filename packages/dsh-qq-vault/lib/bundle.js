@@ -2,15 +2,15 @@
  * dsh-qq-vault —— 核心逻辑（纯函数 + 文件操作），不依赖 DSH 运行时。
  *
  * 0.5.0 起改成**逐配置项**（item）为单位：
- *   导出时按项打包（`items/qqbot.onebot.yml` …），导入时逐项对比、只应用用户勾选的那些。
- *   0.4.0 及以前是「整个 `- id: dsh-qq-bot` 段整段替换」——用户勾一项也会把没勾的配置
+ *   导出时按项打包（`items/im-qqbot.appId.yml` …），导入时逐项对比、只应用用户勾选的那些。
+ *   0.4.0 及以前是「整段替换」——用户勾一项也会把没勾的配置
  *   一起覆盖，连注释都被换掉，这就是用户说的「侵入式」。
  *
  * 设计约束：
  *   - 所有写操作默认 dry-run，必须显式 write:true；
  *   - 任何函数都不抛到调用方之外（host 半负责兜住），失败返回 { ok:false, error }；
  *   - 不 import 任何第三方包（只 node: 内置），目标机不需要装依赖；
- *   - 配置项**动态发现**（见 items.js），不硬编码键名清单。
+ *   - 配置项**动态发现**（见 items.js）：一级键 + 映射型一级键下的二级键，不硬编码键名清单。
  */
 
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ import { ENTRY, ENTRY_GROUP, ENTRY_LABEL } from './constants.js';
 /**
  * item id 前缀 -> 条目 id（voice -> - id: dsh-qq-voice）。
  *
- * 为什么要这张表：以前这里是「id.startsWith(qqbot.) / whale.」的 if 链，
+ * 为什么要这张表：以前这里是按前缀写死的 if 链，
  * 加一个新插件要改三处（按 id 解析、按路径反推、写回时兜底）；漏改任何一处，
  * 新插件的键就会被写进 qq-bot 的段——静默写坏配置，比报错危险得多。
  */
@@ -38,7 +38,7 @@ function splitItemId(id) {
   if (dot <= 0) return null;
   return { prefix: id.slice(0, dot), key: id.slice(dot + 1) };
 }
-import { readEntryItems, readItemBlock, writeItemBlock, labelOf } from './items.js';
+import { readEntryItems, readItemBlock, writeItemBlock, labelOf, maskSecrets, isSensitiveBlock } from './items.js';
 
 export { ENTRY };
 
@@ -118,10 +118,10 @@ export function detectDshVersion() {
 /**
  * 在 YAML 文本里找 `- id: xxx` 段（到下一个顶格 `- id:` 或文件尾）。
  * @param {string} text YAML 全文
- * @param {string} entryId 形如 `- id: dsh-qq-bot`
+ * @param {string} entryId 形如 `- id: im-qqbot`
  * @returns {{ block: string, startLine: number, endLine: number }} 行号 0 基，end 不含
  */
-export function findEntryBlock(text, entryId = ENTRY.qqBot) {
+export function findEntryBlock(text, entryId = ENTRY.imQqbot) {
   const lines = String(text ?? '').split('\n');
   const start = lines.findIndex((line) => line.trimEnd() === entryId);
   if (start < 0) return { block: '', startLine: -1, endLine: -1 };
@@ -135,7 +135,7 @@ export function findEntryBlock(text, entryId = ENTRY.qqBot) {
 }
 
 /** 只取段文本（找不到回空串）。 */
-export function extractEntryBlock(text, entryId = ENTRY.qqBot) {
+export function extractEntryBlock(text, entryId = ENTRY.imQqbot) {
   return findEntryBlock(text, entryId).block;
 }
 
@@ -240,7 +240,7 @@ export const SPECIAL_ITEMS = {
 const SPECIAL_META = {
   [SPECIAL_ITEMS.personaSource]: {
     group: 'persona',
-    label: '人格源文件（仓库 persona/whale.md，仅作编辑真源）',
+    label: '人格卡源文件（仓库 persona/whale.md，whale preset 的编辑真源）',
     kind: 'file',
     sensitive: true,
   },
@@ -255,7 +255,7 @@ const SPECIAL_META = {
 /**
  * 清点**本机**可导出的全部 item。
  *
- * 配置项动态发现：扫 `- id: dsh-qq-bot` 与 `- id: dsh-qq-whale` 的 config 一级子键，
+ * 配置项动态发现：扫三个插件段的 config 一级子键，映射型一级键再拆一层二级键，
  * 所以 qq-bot 以后再加键（0.14 的 reply.bubbleGapMinMs / sticker.*）也会自动出现。
  *
  * @param {ReturnType<typeof resolvePaths>} paths
@@ -275,11 +275,11 @@ export function collectItems(paths) {
     const groupItems = [];
     for (const entry of scanned.items) {
       groupItems.push({
-        id: `${prefix}.${entry.key}`,
+        id: `${prefix}.${entry.path}`,
         group: prefix,
-        label: labelOf(entry.key),
+        label: labelOf(entry.path),
         kind: 'section',
-        key: entry.key,
+        key: entry.path,
         entryId,
         sensitive: entry.sensitive,
         present: true,
@@ -480,8 +480,9 @@ export function runExport({ items, paths, outDir, now }) {
       exportedAt: new Date().toISOString(),
       dsh: { version: plan.dshVersion, home: paths.home, profile: paths.profile },
       plugins: {
-        qqBot: readJsonSafe(path.join(paths.profileDir, 'node_modules', '@sputnikzaychik', 'dsh-qq-bot', 'package.json'))?.version ?? 'unknown',
+        officialQqbot: readJsonSafe(path.join(paths.profileDir, 'node_modules', '@tencent-connect', 'dsh-qqbot', 'package.json'))?.version ?? 'unknown',
         whale: readJsonSafe(path.join(paths.repoRoot, 'packages', 'dsh-qq-whale', 'package.json'))?.version ?? 'unknown',
+        voice: readJsonSafe(path.join(paths.repoRoot, 'packages', 'dsh-qq-voice', 'package.json'))?.version ?? 'unknown',
         meowMemory: readJsonSafe(path.join(paths.profileDir, 'node_modules', 'meow-memory', 'package.json'))?.version ?? 'unknown',
       },
       items: manifestItems,
@@ -655,9 +656,10 @@ function previewOf(text, limit = 200) {
 function currentOf(item, paths, patchText) {
   if (item.kind === 'section') {
     const block = readItemBlock(patchText, item.entryId, item.key);
-    return block === undefined
-      ? { present: false, bytes: 0, preview: '' }
-      : { present: true, bytes: Buffer.byteLength(`${block}\n`, 'utf8'), preview: previewOf(block), block };
+    if (block === undefined) return { present: false, bytes: 0, preview: '' };
+    // 预览默认脱敏：密钥类只显示 ***，完整值只存在于包内（导入时用它写回）。
+    const shown = (item.sensitive === true || isSensitiveBlock(block, item.key)) ? maskSecrets(block, item.key) : block;
+    return { present: true, bytes: Buffer.byteLength(`${block}\n`, 'utf8'), preview: previewOf(shown), block };
   }
   if (item.kind === 'file') {
     if (!fs.existsSync(paths.personaPath)) return { present: false, bytes: 0, preview: '' };
@@ -786,7 +788,11 @@ export function previewImport({ bundlePath, paths, force = false }) {
         incoming: {
           present: true,
           bytes: item.kind === 'section' ? Buffer.byteLength(`${incomingBlock}\n`, 'utf8') : incomingBuf.length,
-          preview: item.kind === 'section' ? previewOf(incomingBlock) : (item.kind === 'db' ? '(SQLite 数据库)' : previewOf(incomingBuf.toString('utf8'))),
+          preview: item.kind === 'section'
+            ? previewOf((entry?.sensitive === true || SPECIAL_META[id]?.sensitive === true)
+              ? maskSecrets(incomingBlock, item.key)
+              : incomingBlock)
+            : (item.kind === 'db' ? '(SQLite 数据库)' : previewOf(incomingBuf.toString('utf8'))),
         },
       });
     }
@@ -941,8 +947,8 @@ export function runImport({ bundlePath, paths, write = false, force = false, ite
       failed,
       preview,
       nextSteps: [
-        '确认配置里的 onebot.wsUrl / onebot.accessToken / auth.owners / group.allow 是这台机器的值',
-        '让配置生效：DSH 设置 → 插件 → dsh-qq-bot 关闭再打开，或重启容器',
+        '确认 im-qqbot 的 appId / appSecret / access 白名单是这台机器（这个机器人）的值',
+        '让配置生效：DSH 设置 → 插件 → im-qqbot 关闭再打开，或重启容器',
         '验证：QQ 私聊发 /whoami（能回 = 链路通）',
       ],
     };

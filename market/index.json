@@ -57,12 +57,24 @@
           "import",
           "cordis",
           "plugin",
-          "onebot",
-          "napcat",
-          "dsh-plugin"
+          "dsh-plugin",
+          "official-qqbot"
         ]
       },
       "versions": [
+        {
+          "version": "0.7.0",
+          "publishTimestamp": 1796183064,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "2858871c8b68a63bea60b09b4b4626ba959da6cc",
+            "path": "packages/dsh-qq-vault"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.6.1",
           "publishTimestamp": 1796174031,
@@ -127,8 +139,6 @@
           "dsh",
           "dsh-plugin",
           "qq",
-          "onebot",
-          "napcat",
           "tts",
           "voice",
           "dashscope",
@@ -136,6 +146,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.5.0",
+          "publishTimestamp": 1796183064,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "2858871c8b68a63bea60b09b4b4626ba959da6cc",
+            "path": "packages/dsh-qq-voice"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.4.2",
           "publishTimestamp": 1796174031,
@@ -267,8 +290,6 @@
           "preset",
           "tool-guard",
           "dsh-plugin",
-          "onebot",
-          "napcat",
           "agent-preset",
           "tool-surface"
         ]
@@ -276,11 +297,11 @@
       "versions": [
         {
           "version": "0.16.1",
-          "publishTimestamp": 1796174031,
+          "publishTimestamp": 1796183064,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "fd876f8d9581a5572f8b8ffeef164344b54ea935",
+            "commit": "2858871c8b68a63bea60b09b4b4626ba959da6cc",
             "path": "packages/dsh-qq-whale"
           },
           "engines": {

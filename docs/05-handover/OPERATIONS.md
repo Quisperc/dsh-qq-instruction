@@ -1,7 +1,7 @@
 # 运维手册（OPERATIONS）
 
-> 适用环境：DSH `0.2.2-rc.5` · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.14.x` + `dsh-qq-vault 0.6.1`
-> 最后核对：**2026-12-01**（NapCat/OneBot 已停用；迁移决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)，旧方案冻结在 tag `napcat-final`）· 每条结论都可用文中命令复验
+> 适用环境：DSH `0.2.2-rc.5` · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.16.1` + `dsh-qq-voice 0.4.2` + `dsh-qq-vault 0.6.1`
+> 最后核对：**2026-12-02**（官方 QQ Bot 协议；旧 NapCat/OneBot 栈已彻底移除，只剩 git tag `napcat-final` 作考古，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）· 每条结论都可用文中命令复验
 > 读者：下一个接手这台机器的 Agent / 运维同学。**先读完第 1 节再动手。**
 > 架构与数据流看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)，本文只管「怎么操作、怎么排障」。
 
@@ -391,20 +391,20 @@ cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?      # 改之前
 | 能力 | 状态 | 说明 |
 |---|---|---|
 | 收发文字 / 分段 / 引用 | ✅ 可用 | 官方插件自带；群聊需 @ |
-| 人格（人设卡） | ⚠️ **未迁移** | 系统提示只有 preset 那句「你是群里的聊天搭子」；**大肥鱼人设卡（约 4.5k 字）尚未注入**，待写进 `groupPrompt`/`directPrompt` |
+| 人格（人设卡） | ✅ 可用 | 人设卡 4497 字在 preset 的 `persona.prefix` 里，进系统提示、每轮都在（`system/message` 含「大肥鱼」） |
 | 准入 / 白名单 | ✅ 可用（用 OpenID + 配对码） | `access.c2cMode` / `access.groupMode` |
 | 记忆 | ✅ 可用 | `QQ_msg/.dsh-meow/memory.db`，群聊私聊共用 |
-| **识图（收图）** | ✅ 可用 | 插件下载后交会话；细看用 `qqbot_describe_image` |
+| **识图（收图）** | 📖 具备配置项，**未逐一真机验证** | `media.*` 下载 + `qqbot_describe_image`；没测过，写能力时别写「已通过」 |
 | **生图** | ⛔ 随旧插件移除 | 依赖 qq-bot 的 `imageGen`（方舟 Seedream）。官方协议下没有等价工具，需要就另写 |
-| **语音（发）** | ✅ 可用 | 生成音频文件（`.wav` 等）→ `qqbot_send_file` → 插件 `sendVoice()`。不需要第二条 WS、不需要 silk |
+| **语音（发）** | ✅ 可用（两步） | `qq_voice` 合成落盘 → `qqbot_send_file` → 插件按扩展名 `sendVoice()`。实测回执 `已发送 … → c2c:<openid>` |
 | **语音（收）** | ✅ 可用（平台自带 ASR） | 插件读 `asr_refer_text`，模型看到 `[Voice message] <文本>` |
 | 文件发送 | ✅ 可用 | `qqbot_send_file`（路径白名单） |
-| 表情包（存/偷） | ⛔ 不可用 | 依赖 OneBot 的图像元数据（`sub_type`/`summary`） |
+| 表情包（存/偷） | ⛔ 不可用 | 依赖旧通道的图像元数据（`sub_type`/`summary`），官方协议不提供 |
 | 主动发言 | ⚠️ 受限 | 只能控「非 QQ 输入的回合」（`proactiveDelivery.externalTurns`）；平台对群主动消息有限制 |
 | 群管理（禁言/踢人） | ⛔ 无 | 官方协议不提供 |
-| 工具面收窄 | ✅ 15 项 | 见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md) |
+| 工具面收窄 | ✅ **16 项**（实测） | scoped 6 + 全局 10；全局其余由 whale `deny` 遮掉。见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md) |
 
-> 与旧线（NapCat）的差异清单见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) 的「后果」一节。
+> 证据形态逐条列在[架构说明 §10 已验证能力清单](./ARCHITECTURE.md)；能力取舍见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)。
 
 
 ## 10. 依赖与可卸载性
@@ -428,14 +428,20 @@ meow-memory  ──> 独立（工作区记忆库）
 | `@tencent-connect/dsh-qqbot` | ✅ active | **QQ 全停**：收不到也发不出，`qqbot_send_file` 消失 | deps、`- id: im-qqbot` 配置段（含 appSecret）、`QQ_msg` 会话 | 中 |
 | `dsh-qq-whale` | ✅ active | **preset `qq` 一起消失** → `im-qqbot` 的 `preset: qq` 解析失败 → 每条消息报「内部错误」；工具收窄一并失效（恢复全量工具面） | deps、软链 | **高（静默）**，顺序见下 |
 | `dsh-qq-vault` | ✅ active | 只是少一个设置页入口，主链路不受影响 | deps、软链 | 低 |
-| `dsh-qq-voice` | ⛔ 已禁用 | 无影响（已被官方 `sendVoice` 取代） | deps、软链、profile 里的 `- id: dsh-qq-voice` 段 | 低 |
-| `@sputnikzaychik/dsh-qq-bot` | ⛔ 已禁用 | 无影响（NapCat 通道已废） | deps、`- id: dsh-qq-bot` 段（含 NapCat token）、旧 `qqbot-*` 会话 | 低 |
+| `dsh-qq-voice` | ✅ active | 只是没了 TTS 合成；whale 白名单自动降级（`qq_voice` 缺省不报错） | deps、软链、`- id: dsh-qq-voice` 配置段 | 低 |
+| ~~`@sputnikzaychik/dsh-qq-bot`~~ | ❌ 已彻底移除 | 已无此组件（旧栈只剩 git tag `napcat-final`） | 无 | — |
 
-**正确卸载顺序（whale）**：先把 `im-qqbot` 的 `preset` 改成 `standard`（或删掉该行）→ 确认 QQ 能回话 → 再卸 whale。
-反过来做，每条 QQ 消息都会回「内部错误」。
+**卸载顺序（必须遵守）**：
 
-**清理残留旧配置**（P4）：`cordis.patch.yml` 里 `dsh-qq-bot` / `dsh-qq-voice` 的段删掉后，`dump-config` 的
-`entry "dsh-qq-bot" not found` 警告才会消失（这条警告本身无害）。
+| 顺序 | 动作 | 校验 |
+|---|---|---|
+| 1 | 把 `im-qqbot.preset` 改成 `standard`（或删掉该行） | `dump-config` exit 0 |
+| 2 | 私聊发一句，确认**不装 whale 也能回话** | 有回复 |
+| 3 | 卸 `dsh-qq-whale` | 无「内部错误」 |
+| 4 | 需要的话再卸其它 | — |
+
+反过来做（先卸 whale），每条 QQ 消息都会回「内部错误」——因为 `preset: qq` 解析不到。
+`dsh-qq-voice` / `dsh-qq-vault` 可随时单独卸载，不影响主链路。
 
 ### 10.3 升级耦合
 
@@ -477,7 +483,7 @@ GITHUB_TOKEN=... CNB_TOKEN=... npm run push:all -- --force   # 重写历史后
 | 内容 | 许可 | 文件 |
 |---|---|---|
 | 代码、脚本、配置、文档、索引 | **MIT**（纯原文，GitHub 能识别） | `LICENSE` |
-| 人格形象与人格卡（`persona/`、配置里的 `persona.text`） | **CC BY-NC-SA 4.0** | `LICENSE-PERSONA` |
+| 人格形象与人格卡（`persona/whale.md`、preset 的 `persona.prefix`） | **CC BY-NC-SA 4.0** | `LICENSE-PERSONA` |
 
 > `LICENSE` 必须是**纯 MIT 原文**：一旦在末尾追加任何说明文字，GitHub 的 license 识别会退化成
 > `NOASSERTION`（本项目已踩过）。范围说明一律写进 `LICENSE-PERSONA` 与 README。
@@ -514,10 +520,10 @@ node scripts/make-market-index.mjs --repo https://github.com/<owner>/<repo> --wr
 自托管索引只解决「自己/别人加索引就能装」，官方目录（DSH 自带市场源）需要另外提交。材料清单见
 [`market/README.md`](../../market/README.md) §5；其中「公开仓库」一项已满足。
 
-### 11.5 TTS 型号与端点（🕚 已过期：`dsh-qq-voice` 已退役）
+### 11.5 TTS 型号与端点（现行，`dsh-qq-voice 0.4.2`）
 
-> **2026-12-01 起本条仅作历史资料。** 语音发送改由官方插件完成：生成音频文件（`.wav` 等）→ `qqbot_send_file` → 按扩展名调 `sendVoice()`。
-> 下面记录的是旧 `dsh-qq-voice`（自建第二条 WS 发 `record` 段）时期的 qwen TTS 选型结论，保留给将来「自己在 DSH 里合成语音」时参考。
+> `dsh-qq-voice` **只做合成**：文本 → WAV 落 `QQ_msg/voice-out/` → 返回路径，再由模型调 `qqbot_send_file` 发送（插件按扩展名调 `sendVoice()`）。
+> 下面这些是它的选型与参数事实，**不是历史资料**，改音色/换平台时直接照此核对。
 
 同一个 key、同一个账号，三种「qwen tts」行为完全不同——**400 `url error` 通常是端点与型号不匹配，不是 key 错**（key 错会先 401）：
 
@@ -544,7 +550,7 @@ node scripts/make-market-index.mjs --repo https://github.com/<owner>/<repo> --wr
 
 **越界不报错**：插件夹到边界并在返回的 `notes` 里说明（服务端对 `rate=3.0` 会直接 400 引擎错，所以夹取是必须的）。
 
-**为什么参数放工具描述而不是系统提示**：工具 schema 每轮随请求下发（零额外上下文），且模型决定「要不要调、怎么调」时看的就是 schema；而 preset 的 `persona.prefix` 只有 60 字预算、是「反助手」风格锚点，塞参数说明会污染人格。
+**为什么参数放工具描述而不是系统提示**：工具 schema 每轮随请求下发（零额外上下文），且模型决定「要不要调、怎么调」时看的就是 schema；而 `persona.prefix` 承载的是人设卡（4497 字），塞参数说明会污染人格。
 
 **复刻音色**（系统音色只有 `qwen3-tts-flash` 那类支持，且它不支持复刻）：
 

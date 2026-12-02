@@ -1,7 +1,7 @@
 /**
  * dsh-qq-vault —— 客户端半（浏览器）：设置页里的「QQBot 备份」卡片。
  *
- * 契约（照抄 dsh-qq-bot@0.12.8 的 client 半，v0.6 真机验证过）：
+ * 契约（沿用社区插件的 client 半写法，v0.6 真机验证过）：
  *   window.__ModuleLoader__.load({ id, factory }) —— **id 必须等于 npm 包名**，
  *   否则报 "loaded without registering ..." 并导致本插件客户端整块失败。
  *   只有 `react` 是外部依赖；其余全靠 fetch 调 host 半挂的 /dsh-qq-vault/* 路由。

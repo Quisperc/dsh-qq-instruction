@@ -25,10 +25,8 @@
 git pull --rebase
 
 # 2. 改文件，然后本地验证
-python3 scripts/check-conventions.py        # 规范自检，每次都跑（见 CONTRIBUTING §6.1）
-python3 scripts/check-links.py              # 动过文档就跑
-cd packages/dsh-qq-whale && npm test        # 动过 packages/ 就跑（15 项）
-node tools/ws-check.mjs --url wss://<你的端点> --token <token>   # 脚本改动时跑
+npm test                                     # 三个包一起跑（whale 72 / vault 93 / voice 92）
+# 动过文档就跑一遍相对链接自查（见本文件 §6）
 
 # 3. 提交 + 推送
 git add -A
@@ -60,9 +58,9 @@ git push
 
 ## 四、密钥风险与处置
 
-**当前状态（2026-11-14 已处置完毕）**：真实配置 `config/cordis.patch.yml`（含 NapCat token、BotQQ、owner QQ 号、群号）
-**不在仓库里**——已被 `.gitignore` 排除，仓库只有脱敏模板 `config/cordis.patch.example.yml`。
-历史里曾出现明文 token（含几篇文档的示例），已通过重写历史清除，并**按已泄露处理、需要轮换**。
+**当前状态（2026-12-02）**：真实配置（含 `appId` / `appSecret` / TTS Key）**不在仓库里**，
+仓库只有脱敏模板 `config/cordis.patch.example.yml`。
+历史里曾出现明文 token（含几篇文档的示例），已通过重写历史清除，并**按已泄露处理**。
 
 仍然成立的规则：
 
@@ -93,11 +91,11 @@ openssl rand -hex 32
 
 | 真实值 | 占位符 |
 |---|---|
-| NapCat token | `YOUR_NAPCAT_TOKEN` |
-| WSS 域名 | `your.napcat.host` |
-| BotQQ | `BOT_QQ` |
-| owner QQ | `YOUR_QQ` |
-| 群号 | `GROUP_ID` |
+| `appSecret`（QQ 开放平台） | `YOUR_APP_SECRET` |
+| `appId` | `YOUR_APP_ID` |
+| TTS Key（qianwenai/DashScope） | `YOUR_TTS_KEY` |
+| 用户 OpenID | `OWNER_OPENID` |
+| 群 OpenID | `GROUP_OPENID` |
 
 ---
 
