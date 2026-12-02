@@ -41,7 +41,8 @@ const REQUIRED_KEYS = {
 };
 
 /** 永不启用：群里任何人都能触发，代价不可逆。 */
-const HARD_DENY = ['tool-bash', 'tool-pwsh', 'tool-fs-search', 'delegation', 'tool-web', 'present', 'planning'];
+// tool-web 于 2026-12-02 由 ADR-016 显式启用（玩梗需要时效信息），不再属于硬禁用。
+const HARD_DENY = ['tool-bash', 'tool-pwsh', 'tool-fs-search', 'delegation', 'present', 'planning'];
 
 /** 有前置条件、暂缓启用（见 ADR-011）。启用了不会让测试红，但会提醒。 */
 const PENDING = ['tool-skill', 'skill-filesystem', 'tool-schedule', 'tool-jobs', 'tool-goal', 'command-goal'];
@@ -126,6 +127,13 @@ test('tool-result-pruner 的阈值等于插件默认（改动要有理由）', (
     { thresholdChars: 8192, headChars: 4096, tailChars: 1024 },
     '与 preset-standard 对齐的写法是"等于默认"；要改请在 ADR 里写理由',
   );
+});
+
+test('联网工具按 ADR-016 显式启用', () => {
+  const { plugins } = loadPreset();
+  const web = flatten(plugins).find((x) => x.id === 'tool-web');
+  assert.ok(web, 'tool-web 应该在 preset 里（ADR-016）');
+  assert.notEqual(web.disabled, true, 'tool-web 不应被 disabled');
 });
 
 test('危险能力没有回到能力集里', () => {

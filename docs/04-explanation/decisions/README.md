@@ -21,6 +21,8 @@
 | [ADR-014](./ADR-014-official-qqbot.md) | 从 NapCat/OneBot 转向官方 QQ Bot 协议：官方插件自带 STT 与原生 sendVoice，voice 改做 TTS 落盘、whale 重写白名单、vault 待适配 | ✅ **已落地**（2026-12-02） |
 | [ADR-015](./ADR-015-tool-surface-restrict-semantics.md) | `tools.restrict` 只遮**全局**工具，scoped 注册遮不掉 → 收窄改为「preset 控制 scoped + deny 精确遮全局」 | ✅ **有效**（修正 ADR-010/012 的实现方式） |
 
+| [ADR-016](./ADR-016-enable-web-tools.md) | 给 QQ 会话加回联网工具（web_search / web_fetch）：玩梗需要时效信息 | ✅ **有效**（修订 ADR-010 的「裁掉联网」） |
+
 ---
 
 ## 版本状态（2026-12-02）

@@ -9,7 +9,7 @@
 
 ## 1. 一句话结论
 
-**白名单 16 项 = 它能执行的 = 它能看见的**（默认 `mode: hide`）。
+**工具面 18 项 = 它能执行的 = 它能看见的**（默认 `mode: hide`）。
 
 > ⚠️ **关键语义（ADR-015）**：`tools.restrict` **只能遮"全局注册"的工具**，遮不掉 agent scope 里的 scoped 注册。
 > 工具面 = **preset 提供的 scoped 工具**（read/write/edit/read_image/ask_user_question/todo_write，由 preset 的 `plugins` 列表决定）
@@ -46,13 +46,14 @@ agent.session.header.agentPreset === 'qq'
 
 ---
 
-## 3. 白名单 16 项（默认值）
+## 3. 工具面 18 项（默认值）
 
 | 分组 | 工具 | 说明 |
 |---|---|---|
 | **QQ 出站** | `qqbot_send_file` | 发文件/图片/**语音**给当前 QQ 会话。语音按扩展名分流：`.mp3/.wav/.ogg/.aac/.silk/.amr → sendVoice()`，例如合成一个 `.wav` 发出去就是语音气泡 |
 | **工作区读写** | `read` `write` `edit` `read_image` | `read_image` 用于主动打开工作区图片文件（QQ 收图由插件自己下载并交给模型，不靠它） |
 | **交互** | `ask_user_question` `todo_write` | 反问与记事 |
+| **联网** | `web_search` `web_fetch` | 查梗/时效信息（2026-12-02 加回，ADR-016；scoped，不走 allowTools） |
 | **记忆** | `memory_search` `memory_read` `memory_remember` `memory_update` `memory_project` `memory_find_similar` `memory_dream` `memory_home` | `meow-memory` 按工作区存放，群聊私聊共用一份 |
 
 **刻意不在白名单**（模型连 schema 都看不到）：
@@ -61,6 +62,9 @@ agent.session.header.agentPreset === 'qq'
 > 官方插件只注册了 `qqbot_send_file`（以及会话内可见的 `qqbot_describe_image`）。**旧 `qq_*` 工具已全部不存在**，不要往白名单里加它们。
 
 ---
+
+> **联网（2026-12-02 加回，ADR-016）**：`web_search` / `web_fetch` 由 preset 里的 `@deepseek-ai/dsh-tool-web` 注册（scoped），
+> 因此**不在** `allowTools` 里、也管不到它——想关就删 preset 的 `tool-web` 行。
 
 ## 4. 怎么改白名单
 

@@ -4,6 +4,19 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.4.0] - 2026-12-02（给 QQ 会话开启联网，ADR-016）
+
+### Added
+- whale preset `qq` 加回 `@deepseek-ai/dsh-tool-web`（`fetch: true`、`searchTimeoutMs: 60000`）→ **工具面 16 → 18 项**（`web_search` / `web_fetch`）
+- 新增 **ADR-016**（修订 ADR-010「显式裁掉联网」的结论），记录动机（用户原话「开启联网功能，不然每次玩梗鱼都不会」）、代价与生效方式
+- 文档同步：`tool-surface.md`（16→18，补联网行）、`whale-guard.md` 附录 A（补两条 scoped 工具）、`qqbot-config.md` 需求映射（加「会查梗」）
+
+### Changed — dsh-qq-whale 0.17.0
+- preset 行：`tool-ask-user` / `tool-todo` / **`tool-web`**
+
+### 注意
+- preset 是会话锁定：已存在的 QQ 会话不会自动获得新工具，旧会话已备份后删除（`backups/qq-session-rebuild-web-*`），下一条消息按新 preset 重建。
+
 ## [2.3.0] - 2026-12-02（配置归属审计：文档重构 + 自检补耦合约束）
 
 ### Changed — 文档

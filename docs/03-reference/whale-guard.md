@@ -196,7 +196,7 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 
 ---
 
-## 附录 A：16 个工具的来源（谁注册的、能不能遮）
+## 附录 A：18 个工具的来源（谁注册的、能不能遮）
 
 | # | 工具 | 注册方 | 层级 | 由谁决定可见 |
 |---|---|---|---|---|
@@ -206,6 +206,8 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 | 4 | `read_image` | `dsh-tool-fs` | scoped | preset `plugins` |
 | 5 | `ask_user_question` | `dsh-tool-ask-user` | scoped | preset `plugins` |
 | 6 | `todo_write` | `dsh-tool-todo` | scoped | preset `plugins` |
+| 6a | `web_search` | `dsh-tool-web` | scoped | preset `plugins`（2026-12-02 加回，ADR-016） |
+| 6b | `web_fetch` | `dsh-tool-web` | scoped | preset `plugins`（同上） |
 | 7 | `qqbot_send_file` | `@tencent-connect/dsh-qqbot` | 全局 | whale 白名单 |
 | 8 | `qq_voice` | `dsh-qq-voice` | 全局 | whale 白名单（可选层） |
 | 9–16 | `memory_search` / `memory_read` / `memory_remember` / `memory_update` / `memory_project` / `memory_find_similar` / `memory_dream` / `memory_home` | `meow-memory` | 全局 | whale 白名单 |

@@ -333,6 +333,14 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
+          # 联网：查梗/时效信息。早期 ADR-010 曾显式裁掉它（当时鱼只需闲聊），
+          # 2026-12-02 用户要求「开启联网，不然玩梗不会」，遂加回。
+          # 注意：这两个工具由 preset 注册（scoped），whale 的 allowTools 管不到、也不需要管。
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
 
           # —— 注意：工具收窄**不在**这张清单里做 ——
           # preset 只决定挂哪些插件行，不收窄全局工具（只写清单时实测 80+ 个工具全可见）。
