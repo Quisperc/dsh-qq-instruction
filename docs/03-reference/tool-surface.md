@@ -14,7 +14,7 @@
 > ⚠️ **关键语义（ADR-015）**：`tools.restrict` **只能遮"全局注册"的工具**，遮不掉 agent scope 里的 scoped 注册。
 > 工具面 = **preset 提供的 scoped 工具**（read/write/edit/read_image/ask_user_question/todo_write，由 preset 的 `plugins` 列表决定）
 > + **宿主全局工具**（记忆、QQ 官方、GitHub、终端、会话查询、ralph…，用 deny 精确遮掉白名单外的）。
-> 想减少前者只能改 preset；后者由 whale 的 deny 名单负责。
+> 想减少前者只能改 preset；后者由 whale 的 deny 名单负责。机制的完整说明见 [`whale-guard.md`](./whale-guard.md)。
 执行期由 `tools.guard()` 兜底：白名单外的调用即使被发起也会被拒。
 
 ---

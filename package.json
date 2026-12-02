@@ -10,7 +10,8 @@
     "test:vault": "npm --prefix packages/dsh-qq-vault test",
     "verify:live": "node scripts/verify-live.mjs",
     "push:all": "bash scripts/push-all.sh",
-    "test:voice": "npm --prefix packages/dsh-qq-voice test"
+    "test:voice": "npm --prefix packages/dsh-qq-voice test",
+    "verify:official": "node scripts/verify-official.mjs"
   },
   "engines": {
     "node": ">=22.6"

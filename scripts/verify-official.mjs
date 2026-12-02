@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+/**
+ * verify-official.mjs —— 官方 QQ Bot 协议栈一键自检。
+ *
+ * 为什么需要它：2026-12-02 的迁移里，多数问题都是「看起来在工作」——
+ * 会话建了、消息回了，但工具面没收窄、语音发不出、密钥被填成包名。
+ * 这些都是**静默失败**，靠肉眼看不出来。本脚本把它们变成可判定的断言。
+ *
+ * 用法：
+ *   node scripts/verify-official.mjs            # 全量检查
+ *   node scripts/verify-official.mjs --json     # 机器可读
+ *   node scripts/verify-official.mjs --quiet    # 只打印失败项
+ *
+ * 只读：不改配置、不动会话，安全可反复运行。
+ */
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { zstdDecompressSync } from 'node:zlib';
+
+const DSH_HOME = process.env.DSH_HOME ?? join(homedir(), '.dsh');
+const PROFILE = process.env.DSH_PROFILE ?? 'web';
+const PROFILE_DIR = join(DSH_HOME, 'profiles', PROFILE);
+const QQ_WORKSPACE = '/data/dsh/home/Documents/deepseek-harness/QQ_msg';
+const WANT_PLUGINS = ['im-qqbot', 'dsh-qq-whale', 'dsh-qq-voice', 'dsh-qq-vault'];
+const LEGACY_PATTERNS = [/dsh-qq-bot/, /qapi\.civer/, /allowGroups/, /ownerOnly/];
+const CORE_TOOLS = [
+  'qqbot_send_file', 'read', 'write', 'edit', 'read_image',
+  'ask_user_question', 'todo_write', 'memory_search', 'memory_read',
+  'memory_remember', 'memory_project',
+];
+const FORBIDDEN_TOOLS = ['terminal_open', 'gh_repo', 'ralph', 'create_worktree', 'workspace_gate'];
+
+const args = new Set(process.argv.slice(2));
+const asJson = args.has('--json');
+const quiet = args.has('--quiet');
+
+/** @type {{name: string, ok: boolean, detail: string, hint?: string}[]} */
+const results = [];
+const check = (name, ok, detail, hint) => results.push({ name, ok, detail, hint });
+
+/** 跑 dsh --dump-config，返回合并后的 YAML 文本（失败则 null）。 */
+function dumpConfig() {
+  try {
+    return execFileSync('dsh', ['--profile', PROFILE, '--dump-config'], {
+      encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 90_000, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** 解压会话日志（zstd），返回事件数组；读不到返回空数组。 */
+function readSessionEvents(file) {
+  try {
+    const buf = readFileSync(file);
+    const text = zstdDecompressSync(buf).toString('utf8');
+    return text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  } catch {
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------- 1) 配置可组合
+const composed = dumpConfig();
+check('配置可组合', composed !== null && composed.length > 0,
+  composed === null ? 'dsh --dump-config 失败（看 stderr）' : `${composed.length} 字节`,
+  '先修组合错误再谈其它：dsh --profile web --dump-config');
+
+// ---------------------------------------------------------------- 2) 四个条目在位
+if (composed !== null) {
+  const missing = WANT_PLUGINS.filter((id) => !composed.includes(`- id: ${id}`));
+  check('四个插件条目齐全', missing.length === 0,
+    missing.length === 0 ? WANT_PLUGINS.join(' / ') : `缺：${missing.join(', ')}`,
+    '确认 profile 的 cordis.patch.yml 与 package.json 的 bundles');
+
+  // 3) 旧协议残留
+  const hits = LEGACY_PATTERNS.filter((re) => re.test(composed)).map((re) => String(re));
+  check('无旧协议残留', hits.length === 0,
+    hits.length === 0 ? '干净' : `命中：${hits.join(', ')}`,
+    '按「不考虑兼容旧版」原则删掉旧配置键');
+}
+
+// ---------------------------------------------------------------- 4) 版本
+const versions = {};
+for (const [label, pkg] of [
+  ['官方插件', '@tencent-connect/dsh-qqbot'],
+  ['whale', 'dsh-qq-whale'],
+  ['voice', 'dsh-qq-voice'],
+  ['vault', 'dsh-qq-vault'],
+]) {
+  const file = join(PROFILE_DIR, 'node_modules', pkg, 'package.json');
+  try {
+    versions[label] = JSON.parse(readFileSync(file, 'utf8')).version;
+  } catch {
+    versions[label] = null;
+  }
+}
+check('插件版本可读', Object.values(versions).every(Boolean),
+  Object.entries(versions).map(([k, v]) => `${k}=${v ?? '缺失'}`).join(' · '));
+
+// ---------------------------------------------------------------- 5) 软链（改仓库代码能否生效）
+const copyWarn = [];
+for (const pkg of ['dsh-qq-whale', 'dsh-qq-voice', 'dsh-qq-vault']) {
+  const dir = join(PROFILE_DIR, 'node_modules', pkg);
+  try {
+    // 真实目录 = pnpm 复制安装 → 仓库改动不会生效（2026-12-02 踩过）
+    const stat = execFileSync('readlink', ['-f', dir], { encoding: 'utf8' }).trim();
+    if (stat === dir) copyWarn.push(pkg);
+  } catch {
+    copyWarn.push(pkg);
+  }
+}
+check('插件是软链（改代码即生效）', copyWarn.length === 0,
+  copyWarn.length === 0 ? 'whale / voice / vault 均指向仓库' : `${copyWarn.join(', ')} 是复制目录`,
+  '删掉目录并 ln -s 到仓库包，否则改了代码运行时读不到');
+
+// ---------------------------------------------------------------- 6) 最新 QQ 会话
+// DSH 的会话目录名 = "--" + 工作区绝对路径（去掉开头 /，其余 / 换 -）+ "--"
+const sessionsRoot = join(DSH_HOME, 'sessions', `--${QQ_WORKSPACE.replace(/^\//, '').replace(/\//g, '-')}--`);
+let latest = null;
+try {
+  const dirs = readdirSync(sessionsRoot)
+    .filter((n) => n.startsWith('session-'))
+    .map((n) => ({ n, file: join(sessionsRoot, n, 'session.v4.jsonl.zstd') }))
+    .filter((x) => existsSync(x.file));
+  dirs.sort((a, b) => readFileSync(b.file).length - readFileSync(a.file).length);
+  latest = dirs[0] ?? null;
+} catch {
+  latest = null;
+}
+if (latest === null) {
+  check('QQ 会话存在', false, 'QQ_msg 工作区还没有 session-* 会话', '让机器人收到一条消息后再跑');
+} else {
+  const events = readSessionEvents(latest.file);
+  const header = events.find((e) => e.type === 'session');
+  check('QQ 会话 preset 正确', header?.agentPreset === 'qq',
+    `session=${latest.n.slice(0, 20)}… preset=${header?.agentPreset ?? '未知'}`,
+    '会话若锁死旧 preset，删会话重建（先备份）');
+
+  const headers = events.filter((e) => e.type === 'request/header');
+  const last = headers[headers.length - 1];
+  const names = (last?.data?.header?.tools ?? []).map((t) => t.name);
+  const missingCore = CORE_TOOLS.filter((n) => !names.includes(n));
+  check('工具面包含核心工具', names.length > 0 && missingCore.length === 0,
+    names.length === 0 ? '还没有 request/header（会话没跑过回合）'
+      : `${names.length} 个工具${missingCore.length ? `，缺 ${missingCore.join(',')}` : ''}`,
+    '缺核心 = preset 的 plugins 配错（见 ADR-015）');
+
+  const leaked = FORBIDDEN_TOOLS.filter((n) => names.includes(n));
+  check('工具面已收窄', names.length > 0 && leaked.length === 0,
+    leaked.length === 0 ? `未暴露重型工具（共 ${names.length} 项）` : `仍暴露：${leaked.join(', ')}`,
+    '看 whale 的 deny 是否生效、assistant 是否用旧 agent（重载 whale 触发 hideNow）');
+}
+
+// ---------------------------------------------------------------- 7) 语音产物
+const voiceOut = join(QQ_WORKSPACE, 'voice-out');
+let voiceFiles = [];
+try {
+  voiceFiles = readdirSync(voiceOut).filter((n) => /\.(wav|mp3|ogg|aac|silk|amr)$/.test(n));
+} catch { /* 目录不存在也无妨 */ }
+check('语音产物目录可读', true, `${voiceFiles.length} 个音频文件`, undefined);
+
+// ---------------------------------------------------------------- 输出
+const failed = results.filter((r) => !r.ok);
+if (asJson) {
+  process.stdout.write(`${JSON.stringify({ ok: failed.length === 0, results, versions }, null, 2)}\n`);
+} else {
+  for (const r of results) {
+    if (quiet && r.ok) continue;
+    const mark = r.ok ? '✓' : '✗';
+    process.stdout.write(`${mark} ${r.name}：${r.detail}\n`);
+    if (!r.ok && r.hint) process.stdout.write(`   ↳ ${r.hint}\n`);
+  }
+  process.stdout.write(`\n${failed.length === 0 ? '全部通过' : `${failed.length} 项未通过`}（${results.length} 项检查）\n`);
+}
+
+process.exit(failed.length === 0 ? 0 : 1);

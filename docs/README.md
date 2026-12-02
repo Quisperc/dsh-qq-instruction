@@ -57,6 +57,7 @@
 | 文档 | 查什么 | 状态 |
 |---|---|---|
 | [`tool-surface.md`](./03-reference/tool-surface.md) | **QQ 会话能用哪些工具**：16 项（scoped 6 + 全局 10）、`restrict` 只遮全局的语义、语音两步、guard 与 deny 分工 | ✅ 现行（2026-12-02） |
+| [`whale-guard.md`](./03-reference/whale-guard.md) | **whale 守门机制**：识别时序、guard 与 restrict 两层、CORE/OPTIONAL 白名单、热更新、卸载顺序、排障清单、代码地图 | ✅ 现行（2026-12-02） |
 | [`preset-qq-contract.md`](./03-reference/preset-qq-contract.md) | preset `qq` 挂了哪些插件、产出哪 6 个 scoped 工具、改清单的规矩 | ✅ 现行（2026-12-02 重写） |
 | [`plugin-inventory.md`](./03-reference/plugin-inventory.md) | 四个插件各管什么、怎么查已装、哪些包不该再出现 | ✅ 现行（2026-12-02 重写） |
 | [`PLUGIN-SPEC-COMPLIANCE.md`](./03-reference/PLUGIN-SPEC-COMPLIANCE.md) | 三个自有插件对 DSH 插件规范的逐条合规矩阵 | ✅ 有效（2026-11-15） |
