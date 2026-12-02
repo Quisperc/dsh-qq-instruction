@@ -337,3 +337,44 @@ test('核心工具缺失时拒绝动手（宁可不动也不削成残废）', as
   assert.equal(result.ok, false);
   assert.match(result.reason, /核心工具/);
 });
+
+test('tools/change：注册完成后补一次收窄，成功后解绑', async () => {
+  // agent-loop 的顺序是 tools.resolve() → assemble() → pre-step，
+  // 所以在 pre-step 里 restrict 只对下一个 step 生效；首个 step 必须靠 tools/change 补。
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
+  let globals = [];
+  let restrictCalls = 0;
+  let toolsChangeOff = 0;
+  let onChange = null;
+  const agent = {
+    id: 'session-late-register',
+    session: { id: 'session-late-register', header: { agentPreset: 'qq', cwd: '/tmp' } },
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
+        restrict: () => { restrictCalls += 1; return () => {}; },
+        guard: () => () => {},
+      }),
+      on: (event, fn) => {
+        if (event === 'tools/change') onChange = fn;
+        return () => { toolsChangeOff += 1; };
+      },
+    },
+  };
+  const logs = [];
+  const ctx = {
+    on: (event, fn) => { if (event === 'agent/created') fn({ agent }); return () => {}; },
+    effect: (fn) => fn,
+    get: (n) => (n === 'agents' ? { list: () => [] } : undefined),
+    logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m) },
+  };
+  installAgentGuard(ctx, { readConfig: () => ({ mode: 'hide', allowTools: [...scoped, 'qqbot_send_file', 'qq_voice'] }) });
+  // 创建时 scoped 工具还没注册 → 收窄失败
+  assert.equal(restrictCalls, 0, '创建时尚不能收窄');
+  // 工具注册完成：core 齐了，补一次
+  globals = ['memory_search', 'memory_read', 'memory_remember', 'memory_update', 'memory_project',
+    'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'qq_voice', 'bash'];
+  onChange();
+  assert.equal(restrictCalls, 1, 'tools/change 应补一次 restrict');
+  assert.equal(toolsChangeOff, 1, '成功后应解绑，不在热路径常驻');
+});

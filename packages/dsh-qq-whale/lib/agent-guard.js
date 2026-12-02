@@ -310,11 +310,44 @@ export function installAgentGuard(ctx, options = {}) {
       if (wantsHide(cfg)) {
         // 已经处在回合中间（pre-step 里才认出 QQ 会话）时，先当场隐藏一次，
         // 否则这一轮的工具清单仍是全量；订阅照旧保留，供名单热更新。
+        let firstResult;
         if (options.hideNow === true) {
-          const result = hideTools(agent, cfg.allowTools);
-          if (result.ok !== true) ctx.logger?.warn?.(`[dsh-qq-whale] 立即隐藏失败（${result.reason}），等下一个回合再试`);
+          firstResult = hideTools(agent, cfg.allowTools);
+          if (firstResult.ok !== true) ctx.logger?.warn?.(`[dsh-qq-whale] 立即隐藏失败（${firstResult.reason}），等工具注册完成后再试`);
         }
         hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
+
+        /**
+         * 关键补丁：`agent/created` 触发时，preset 里的插件**可能还没注册完 scoped 工具**
+         * （read/write/edit 等），此时 hideTools 会因「核心工具缺失」失败。
+         * 而 `agent/pre-step` 来不及——agent-loop 的顺序是：
+         *   tools.resolve()（定死本步工具集） → systemPrompt.assemble() → agent/pre-step
+         * 所以在 pre-step 里 restrict 只对**下一个** step 生效。
+         *
+         * `tools/change` 是「不限作用域」的注册变更通知，工具注册完就会发；
+         * 在它触发时补一次 restrict，就能赶在第一个 step 之前生效，成功后立刻解绑。
+         */
+        if (firstResult === undefined || firstResult.ok !== true) {
+          let off = null;
+          let done = false;
+          const attempt = () => {
+            if (done) return;
+            try {
+              const retry = hideTools(agent, readCfg().allowTools);
+              if (retry.ok === true) {
+                done = true;
+                try { if (typeof off === 'function') off(); } catch { /* 忽略 */ }
+                ctx.logger?.info?.(`[dsh-qq-whale] 工具注册完成后已收窄（agent ${String(agent.id)}，隐藏 ${retry.hidden} 个）`);
+              }
+            } catch { /* 下个通知再试 */ }
+          };
+          try {
+            const agentCtx = agent?.ctx;
+            if (agentCtx !== null && agentCtx !== undefined && typeof agentCtx.on === 'function') {
+              off = agentCtx.on('tools/change', attempt);
+            }
+          } catch { /* 拿不到事件就靠 pre-step 兜底 */ }
+        }
       }
 
       // 归组是体验性能力：不 await、失败只记日志，绝不影响会话创建。

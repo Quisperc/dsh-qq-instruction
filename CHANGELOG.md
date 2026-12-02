@@ -4,6 +4,17 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.4.1] - 2026-12-02（修复：新会话首轮工具面未收窄）
+
+### Fixed — dsh-qq-whale 0.17.1
+- **根因（源码证据）**：`agent-loop` 的 `preStep()` 顺序是
+  `tools.resolve()`（定死本步工具集）→ `systemPrompt.assemble()` → `agent/pre-step`。
+  所以在 pre-step 里 `restrict` 只对**下一个** step 生效；而 `agent/created` 时 preset 插件
+  可能还没注册完 scoped 工具（read/write/edit），hideTools 因「核心缺失」失败 → **首轮 49 个工具全露**。
+- **修法**：失败时额外订阅 **`tools/change`**（不限作用域的注册变更通知），注册完成即补一次
+  restrict，成功后立即解绑；pre-step 仍作兜底。
+- 新增回归测试：创建时收窄失败 → 注册完成后补收窄 → 解绑。
+
 ## [2.4.0] - 2026-12-02（给 QQ 会话开启联网，ADR-016）
 
 ### Added
