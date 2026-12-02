@@ -155,7 +155,32 @@ if (latest === null) {
     '看 whale 的 deny 是否生效、assistant 是否用旧 agent（重载 whale 触发 hideNow）');
 }
 
-// ---------------------------------------------------------------- 7) 语音产物
+// ---------------------------------------------------------------- 7) 配置耦合约束
+if (composed !== null) {
+  const patchPath = join(PROFILE_DIR, 'cordis.patch.yml');
+  let patch = '';
+  try { patch = readFileSync(patchPath, 'utf8'); } catch { /* 读不到就跳过 */ }
+
+  // 7.1 voice.outDir 必须在官方 sendFile.extraRoots 内，否则合成成功也发不出去
+  const outDir = /^\s*outDir:\s*(\S+)/m.exec(patch)?.[1];
+  const roots = [...patch.matchAll(/^-?\s*-\s*(\/\S+)\s*$/gm)].map((m) => m[1]);
+  const covered = outDir !== undefined && roots.some((r) => outDir.startsWith(r));
+  check('语音产物目录在白名单内', outDir === undefined || covered,
+    outDir === undefined ? 'profile 未设置 outDir（用默认）' : `${outDir} ⊆ ${roots.join(',') || '(空)'}`,
+    '把 voice.outDir 加进 im-qqbot.sendFile.extraRoots，否则 qqbot_send_file 会被路径白名单拒发');
+
+  // 7.2 官方 preset 必须指向 whale 提供的 id
+  const preset = /^\s*preset:\s*(\S+)/m.exec(patch)?.[1];
+  const whalePatch = join(PROFILE_DIR, 'node_modules', 'dsh-qq-whale', 'cordis.patch.yml');
+  let whaleYml = '';
+  try { whaleYml = readFileSync(whalePatch, 'utf8'); } catch { /* 未安装 */ }
+  const presetDefined = preset !== undefined && whaleYml.includes(`id: ${preset}`);
+  check('官方 preset 指向 whale 内置 preset', preset === undefined || presetDefined,
+    preset === undefined ? 'profile 未设置 preset' : `preset=${preset}`,
+    '卸 whale 前先把 im-qqbot.preset 改成 standard，否则会话创建失败');
+}
+
+// ---------------------------------------------------------------- 8) 语音产物
 const voiceOut = join(QQ_WORKSPACE, 'voice-out');
 let voiceFiles = [];
 try {
