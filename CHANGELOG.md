@@ -4,6 +4,17 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [1.41.2] - 2026-12-02（修「恢复会话时认不出 QQ」与已装包不是软链）
+
+### Fixed — dsh-qq-whale 0.15.2
+- **会话恢复时 `agent/created` 早于 session.header 恢复** → `isQqAgent` 判 false，守卫/收窄/归组全体不装。
+  兜底：非 QQ 时挂**一次性 `agent/pre-step`**，等 header 就绪再认一次；认出来就 `hideNow` 当场隐藏，认不出立即解绑。
+- 测试同步（非 QQ 会话会有 1 个一次性钩子）
+
+### Fixed — 部署
+- `profiles/web/node_modules/dsh-qq-voice` 原为 **pnpm 复制目录**（不是软链），仓库改动进不了运行时；
+  已改成软链指向仓库包，和 whale/vault 一致
+
 ## [1.41.1] - 2026-12-02（真机验收修两处）
 
 ### Fixed — dsh-qq-voice 0.4.1

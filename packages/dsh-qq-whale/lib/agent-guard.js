@@ -271,7 +271,7 @@ export function installAgentGuard(ctx, options = {}) {
     if (typeof ctx.effect === 'function') ctx.effect(() => disposeAll);
 
     /** 给一个 QQ agent 装守门（幂等：同一 agent 只装一次）。 */
-    const guardAgent = (agent) => {
+    const guardAgent = (agent, options = {}) => {
       if (disposed.has(agent)) return;
       const cfg = readCfg();
       if (!isRestrictionActive(cfg)) {
@@ -290,7 +290,15 @@ export function installAgentGuard(ctx, options = {}) {
         ctx.logger?.warn?.(`[dsh-qq-whale] 拦截安装失败（${installed.reason}），该会话按未限制继续`);
       }
 
-      if (wantsHide(cfg)) hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
+      if (wantsHide(cfg)) {
+        // 已经处在回合中间（pre-step 里才认出 QQ 会话）时，先当场隐藏一次，
+        // 否则这一轮的工具清单仍是全量；订阅照旧保留，供名单热更新。
+        if (options.hideNow === true) {
+          const result = hideTools(agent, cfg.allowTools);
+          if (result.ok !== true) ctx.logger?.warn?.(`[dsh-qq-whale] 立即隐藏失败（${result.reason}），等下一个回合再试`);
+        }
+        hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
+      }
 
       // 归组是体验性能力：不 await、失败只记日志，绝不影响会话创建。
       void attachSessionToWorkspace(ctx, agent, ctx.logger);
@@ -299,8 +307,30 @@ export function installAgentGuard(ctx, options = {}) {
     ctx.on('agent/created', (payload) => {
       try {
         const agent = payload !== null && payload !== undefined ? payload.agent : undefined;
-        if (!isQqAgent(agent)) return;
-        guardAgent(agent);
+        if (agent === null || agent === undefined) return;
+        if (isQqAgent(agent)) {
+          guardAgent(agent);
+          return;
+        }
+        /**
+         * 会话**恢复**时，\`agent/created\` 早于会话头恢复：这一瞬间
+         * \`session.header.agentPreset\` 可能还是空的，直接判会漏掉 QQ 会话
+         * （2026-12-02 实测：重载后靠 retrofit 才认出，普通消息进来时又漏）。
+         * 兜底：挂一次性的 \`agent/pre-step\`，等会话头就绪后再认一次；不是 QQ 会话
+         * 就立刻解绑，不留钩子。
+         */
+        let off = null;
+        let done = false;
+        off = agent.ctx.on('agent/pre-step', (_step, next) => {
+          try {
+            if (!done && isQqAgent(agent)) {
+              done = true;
+              guardAgent(agent, { hideNow: true });
+            }
+          } catch { /* 识别失败不影响回合 */ }
+          try { if (typeof off === 'function') off(); } catch { /* 忽略 */ }
+          return next();
+        });
       } catch (error) {
         // 串行事件里抛错会毁掉 agent 创建，宁可吞掉。
         try { ctx.logger?.warn?.(`[dsh-qq-whale] agent/created 监听异常已忽略：${error?.message || error}`); } catch { /* 忽略 */ }

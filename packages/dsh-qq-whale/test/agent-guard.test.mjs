@@ -161,6 +161,9 @@ test('installAgentGuard：只处理 QQ agent；mode=hide 时装 guard 并挂 pre
   const web = fakeAgent('session-xyz', { preset: 'standard', onPreStep: () => { preStep += 1; } });
   handler({ agent: web.agent });
   assert.equal(web.guards.length, 0, 'Web 会话不该被碰');
+  // 非 QQ 会话会挂一个「一次性识别钩子」：会话恢复时 header 可能还没就绪，
+  // 等第一个 pre-step 再判一次，不是 QQ 就立刻解绑。
+  assert.equal(preStep, 1, '非 QQ 会话挂一次性识别钩子（不装 guard）');
 
   const qq = fakeAgent('session-group-1', {
     defs: [...DEFAULT_ALLOW, 'bash'],
@@ -168,7 +171,7 @@ test('installAgentGuard：只处理 QQ agent；mode=hide 时装 guard 并挂 pre
   });
   handler({ agent: qq.agent });
   assert.equal(qq.guards.length, 1, 'QQ 会话要装执行期拦截');
-  assert.equal(preStep, 1, 'mode=hide 还要挂 pre-step');
+  assert.equal(preStep, 2, 'QQ 会话在识别钩子之外再挂隐藏钩子');
 });
 
 test('installAgentGuard：mode=guard 只装 guard，不挂 pre-step', () => {
