@@ -84,3 +84,4 @@
 | [`../market/`](../market/) | 插件市场索引：`index.json`（format 1）+ 托管/发版手册 |
 | [`../scripts/`](../scripts/) | `install-whale`、`verify-live`（真机自检）、`make-market-index`、`push-all`、换机三件套 |
 | [`../persona/`](../persona/) | 人格卡真源 `whale.md`（大肥鱼，4497 字） |
+| [qqbot-config.md](03-reference/qqbot-config.md) | QQBot 全部可配置项（含默认值与现值） | ✅ 现行 |

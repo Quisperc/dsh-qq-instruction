@@ -25,3 +25,4 @@
 - preset 契约：[`../03-reference/preset-qq-contract.md`](../03-reference/preset-qq-contract.md)
 - 第一次装：[`../01-tutorial/quick-start.md`](../01-tutorial/quick-start.md)
 - 迁移与工具面决策：[ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) · [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)
+| [qqbot-config.md](../03-reference/qqbot-config.md) | QQBot 全部可配置项（含默认值与现值） | ✅ 现行 |
