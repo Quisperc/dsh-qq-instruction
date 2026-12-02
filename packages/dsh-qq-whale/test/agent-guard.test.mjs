@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_ALLOW, hideTools, hideToolsAtFirstStep, installAgentGuard, installGuard, isQqAgent } from '../lib/agent-guard.js';
+import { CORE_ALLOW, DEFAULT_ALLOW, hideTools, hideToolsAtFirstStep, installAgentGuard, installGuard, isQqAgent } from '../lib/agent-guard.js';
 
 /** 造一个 agent，tools 服务可定制。 */
 function fakeAgent(id, options = {}) {
@@ -290,4 +290,19 @@ test('isQqAgent：官方协议下按 preset=qq 识别（会话 id 是 session-<u
   assert.equal(isQqAgent({ id: 'session-abc', session: { id: 'session-abc' } }), false, '无 meta 不认');
   // 旧 qqbot- 前缀不再受管（明确不兼容旧协议）
   assert.equal(isQqAgent({ id: 'qqbot-private-1' }), false);
+});
+
+test('可选工具缺失时自动降级，不让收窄整体失效', async () => {
+  // 卸载 dsh-qq-voice 后 qq_voice 不再注册：以前「一项缺失就整体跳过」→ 收窄静默失效。
+  const { agent } = fakeAgent('session-opt-1', { defs: [...CORE_ALLOW, 'bash'] });
+  const result = hideTools(agent, [...CORE_ALLOW, 'qq_voice']);
+  assert.equal(result.ok, true, '核心齐全、可选缺失时应仍然收窄');
+  assert.deepEqual(result.dropped, ['qq_voice'], '缺的可选工具要如实报告');
+});
+
+test('核心工具缺失时拒绝动手（宁可不动也不削成残废）', async () => {
+  const { agent } = fakeAgent('session-core-1', { defs: ['bash', 'read'] });
+  const result = hideTools(agent, [...CORE_ALLOW, 'qq_voice']);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /核心工具/);
 });

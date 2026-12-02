@@ -65,11 +65,11 @@
       "versions": [
         {
           "version": "0.6.1",
-          "publishTimestamp": 1796170219,
+          "publishTimestamp": 1796173411,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "071679d44deae43b60b48d8c7dc0b0c4e683e533",
+            "commit": "918bfd5c22ae40190dd4d1e51e62686ae42c20ff",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -136,6 +136,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.4.2",
+          "publishTimestamp": 1796173411,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "918bfd5c22ae40190dd4d1e51e62686ae42c20ff",
+            "path": "packages/dsh-qq-voice"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.4.1",
           "publishTimestamp": 1796170219,
@@ -261,6 +274,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.16.0",
+          "publishTimestamp": 1796173411,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "918bfd5c22ae40190dd4d1e51e62686ae42c20ff",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.15.2",
           "publishTimestamp": 1796170219,

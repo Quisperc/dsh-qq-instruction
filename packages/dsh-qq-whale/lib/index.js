@@ -7,7 +7,7 @@
  *
  * 明确不做的事（做减法时砍掉的，别再长回来）：
  *   - 不提供任何跨插件服务（曾经的 `ctx.provide('whale')` 没有任何调用方，已删）；
- *   - 不管人格（人设卡在 `dsh-qq-bot.persona.text`，本插件不碰）；
+ *   - 人格卡由本包的 preset（persona.prefix）承载，代码不参与拼装；
  *   - 不做 `presetId` 配置项（id 由 patch 决定，能改就是能改坏）；
  *   - 不导出 `./restrict`（历史兼容入口，与 agent-guard 重复，已删）。
  *
@@ -41,5 +41,5 @@ export function apply(ctx, rawConfig) {
     ? (cfg.mode === 'off' ? '收窄关闭（mode=off）' : '收窄关闭（白名单为空）')
     : (wantsHide(cfg) ? `收窄开启（${cfg.allowTools.length} 项，模型不可见）` : `收窄开启（${cfg.allowTools.length} 项，仅执行期拦截）`);
   // 提示语只在这里打一次，排障时不用翻文档找"该填什么"。
-  ctx.logger?.info?.(`[dsh-qq-whale] preset '${PRESET_ID}' 已就位；${state}；dsh-qq-bot 的「自定义 agent preset id」填 '${PRESET_ID}'（只影响新会话）`);
+  ctx.logger?.info?.(`[dsh-qq-whale] preset '${PRESET_ID}' 已就位；${state}`);
 }

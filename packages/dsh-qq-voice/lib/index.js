@@ -147,7 +147,13 @@ export function audioSeconds(bytes) {
         const id = buf.subarray(off, off + 4).toString();
         const size = buf.readUInt32LE(off + 4);
         if (id === 'fmt ') byteRate = buf.readUInt32LE(off + 16);
-        if (id === 'data') { dataSize = size; break; }
+        if (id === 'data') {
+          // 有些服务端把 data 的 size 写成占位值（实测拿到过 0x80000000 → 算出 44739 秒）。
+          // 用「文件里真实剩余字节」收口，永远给出物理上可能的时长。
+          const remain = buf.length - off - 8;
+          dataSize = size > 0 && size <= remain ? size : remain;
+          break;
+        }
         off += 8 + size + (size % 2);
       }
       if (byteRate > 0 && dataSize > 0) return Math.round((dataSize / byteRate) * 10) / 10;

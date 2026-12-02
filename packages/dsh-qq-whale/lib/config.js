@@ -46,19 +46,28 @@ export const DEFAULT_MODE = 'hide';
  * 改之前先想清楚「群友能不能借它搞事」：QQ 自有工具在插件内部还有拥有者/管理员二次鉴权，
  * 而 shell、子代理、后台任务这类根本不在名单里。
  */
-export const DEFAULT_ALLOW = [
-  // 官方 QQ Bot 协议（@tencent-connect/dsh-qqbot 0.5.x）注册的工具
-  'qqbot_send_file',
-  // TTS：合成落盘后由 qqbot_send_file 发出去（两步，见 dsh-qq-voice README）
-  'qq_voice',
-  // 读写
+/**
+ * 工具面白名单，分两层：
+ *   - CORE_ALLOW：少了它这个会话就没法正常工作（读写、发文件、记忆、提问）；
+ *   - OPTIONAL_ALLOW：锦上添花（语音）。对应插件被卸载时**自动降级**，不让整个收窄失效。
+ *
+ * 2026-12-02 的教训：以前是「一项缺失就整体跳过」，于是卸载 voice 后收窄会**静默失效**，
+ * 会话又拿到全量工具面。分层后：缺 CORE 仍然拒绝动手（宁可不动也不能把工具面削成残废），
+ * 缺 OPTIONAL 只告警并从名单里剔除。
+ */
+export const CORE_ALLOW = Object.freeze([
+  'qqbot_send_file', // 官方 QQ 插件：发文件/语音的唯一出口
   'read', 'write', 'edit', 'read_image',
-  // 提问与待办
   'ask_user_question', 'todo_write',
-  // 记忆
   'memory_search', 'memory_read', 'memory_remember', 'memory_update',
   'memory_project', 'memory_find_similar', 'memory_dream', 'memory_home',
-];
+]);
+
+export const OPTIONAL_ALLOW = Object.freeze([
+  'qq_voice', // dsh-qq-voice：合成落盘（卸载后由 qqbot_send_file 直接发文件）
+]);
+
+export const DEFAULT_ALLOW = Object.freeze([...CORE_ALLOW, ...OPTIONAL_ALLOW]);
 
 /**
  * preset 的 id —— **由包内 `cordis.patch.yml` 的条目 id 决定**，不是配置项。

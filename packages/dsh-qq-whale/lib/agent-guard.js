@@ -22,7 +22,8 @@
  *   所以全程 try/catch、只做同步内存操作、日志本身也包在 try 里。
  */
 
-import { DEFAULT_ALLOW, isRestrictionActive, readConfig, wantsHide } from './config.js';
+import { CORE_ALLOW, DEFAULT_ALLOW, OPTIONAL_ALLOW, isRestrictionActive, readConfig, wantsHide } from './config.js';
+export { CORE_ALLOW, OPTIONAL_ALLOW };
 import { attachSessionToWorkspace } from './workspace-group.js';
 
 
@@ -140,14 +141,26 @@ export function hideTools(agent, allow = DEFAULT_ALLOW) {
   }
   if (known === undefined) return { ok: false, reason: '拿不到可见工具清单' };
 
+  /** 缺名字要分轻重：CORE 缺 → 不动手；OPTIONAL 缺 → 剔除后继续。 */
   const missing = allow.filter((n) => !known.has(n));
-  if (missing.length > 0) {
-    return { ok: false, reason: `白名单还有 ${missing.length} 项未注册（${missing.slice(0, 3).join(',')}）` };
+  const missingCore = missing.filter((n) => CORE_ALLOW.includes(n));
+  if (missingCore.length > 0) {
+    return {
+      ok: false,
+      reason: `白名单还有 ${missingCore.length} 项核心工具未注册（${missingCore.slice(0, 3).join(',')}）`,
+    };
   }
+  // 可选工具（如 qq_voice）没装就自动降级，别让整个收窄静默失效。
+  const effective = allow.filter((n) => known.has(n));
+  const dropped = allow.filter((n) => !known.has(n));
 
   try {
-    tools.restrict({ allow });
-    return { ok: true, hidden: [...known].filter((n) => !allow.includes(n)).length };
+    tools.restrict({ allow: effective });
+    return {
+      ok: true,
+      hidden: [...known].filter((n) => !effective.includes(n)).length,
+      dropped,
+    };
   } catch (error) {
     return { ok: false, reason: error?.message ? String(error.message) : String(error) };
   }
