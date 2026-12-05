@@ -4,6 +4,16 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.6.1] - 2026-12-06（修 QQ 会话重建漏清引用 → ENOENT 崩溃）
+
+### Fixed — 运维流程
+- **现象**：QQ 消息触发「⚠️ 本轮异常结束 `ENOENT … session-74f4ea3e-…/session.v4.jsonl.zstd`」
+- **根因**：手工删会话目录时只清了 `workspace.json` 与 projcache，**漏了 `~/.dsh-qqbot/model-prefs.json` 的 `sessionIds` 映射**；官方插件仍按旧映射去 resume 已删除的文件
+- **处置**：清掉失效映射并重载 `@tencent-connect/dsh-qqbot`，映射归零
+
+### Added — `scripts/rebuild-qq-session.mjs`
+把「备份 → 删会话 → 清三处引用（model-prefs / workspace / projcache）」做成一个命令，支持 `--list` / `--all` / `--session <id>` / `--dry-run`。手工做这件事**一定会漏**，所以脚本化。
+
 ## [2.6.0] - 2026-12-06（whale 0.19.0：权限层可替换，改配置/加工具不再需要重建会话）
 
 ### Fixed — dsh-qq-whale 0.19.0

@@ -584,3 +584,21 @@ node scripts/make-market-index.mjs --repo https://github.com/<owner>/<repo> --wr
 
 **计费状态（用户侧，非代码）**：2026-11-15 实测 `maas.qianwenaiapi.com` 对所有模型（含普通 chat）返回
 `403 AccessDenied.Unpurchased`；DashScope `qwen3-tts-flash` 曾由 200 转 `400 Arrearage`。用 TTS 前先确认账户可用。
+
+### 重建 QQ 会话（必须用脚本）
+
+```bash
+node scripts/rebuild-qq-session.mjs --list          # 看现状与失效映射
+node scripts/rebuild-qq-session.mjs --all           # 全部重建（先备份）
+node scripts/rebuild-qq-session.mjs --session <id>  # 只重建一个
+```
+
+**为什么不能手工删**：删目录后必须同时清三处引用，漏任何一处都会炸——
+
+| 引用 | 漏掉的后果 |
+|---|---|
+| `~/.dsh-qqbot/model-prefs.json` 的 `sessionIds` | 下一条消息 `ENOENT … session.v4.jsonl.zstd`，本轮异常结束（2026-12-06 踩过） |
+| `storages/workspace.json` 的 `sessionIds` | 工作区里留幽灵会话 |
+| `storages/session_projcache/sessions/<id>.json` | 投影缓存指向已删会话 |
+
+重建后重载一次 `@tencent-connect/dsh-qqbot`（让插件内存态重新读 prefs），再在 QQ 发消息即新建会话。
