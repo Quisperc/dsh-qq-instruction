@@ -215,7 +215,7 @@ export function hideTools(agent, allow = DEFAULT_ALLOW) {
 
 export function hideToolsAtFirstStep(agent, allow, pluginCtx, readCfg) {
   const agentCtx = agent !== null && agent !== undefined ? agent.ctx : undefined;
-  if (agentCtx === undefined || agentCtx === null || typeof agentCtx.on !== 'function') return false;
+  if (agentCtx === undefined || agentCtx === null || typeof agentCtx.on !== 'function') return { ok: false };
 
   /** 上一次成功应用到该 agent 的名单指纹；undefined = 还没成功过。 */
   let applied = null;
@@ -257,10 +257,19 @@ export function hideToolsAtFirstStep(agent, allow, pluginCtx, readCfg) {
       }
       return next();
     });
-    return true;
+    return {
+      ok: true,
+      /** 撤掉监听 + 已应用的 restrict 层（用于插件重载后替换旧层）。 */
+      dispose() {
+        disposed = true;
+        try { if (typeof dispose === 'function') dispose(); } catch { /* 忽略 */ }
+        try { if (typeof appliedDispose === 'function') appliedDispose(); } catch { /* 忽略 */ }
+        appliedDispose = undefined;
+      },
+    };
   } catch (error) {
     pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 挂 pre-step 钩子失败，只保留执行期拦截：${error?.message || error}`);
-    return false;
+    return { ok: false };
   }
 }
 
@@ -295,6 +304,26 @@ export function installAgentGuard(ctx, options = {}) {
      * agent 仍按旧规则跑，只能重启 DSH（2026-11-15 事故）。
      */
     const disposed = new Map();
+
+    /**
+     * 权限层登记表——**挂在 agent 对象上**，不用模块内 Map。
+     *
+     * 2026-12-06 真机教训：模块级 Map 在插件重载后会被清空，而 agent 是长期存活的，
+     * 于是旧 guard/restrict 层留在 agent 身上撤不掉：restrict 相交会让新工具永久不可见，
+     * guard 是 AND 语义会让调用一直被拒（「只允许 QQ 工具、读写…」老文案）。
+     * 把层信息挂到 agent 上，新实例就能先拆旧层再装新层——**改配置/加工具不必重建会话**。
+     */
+    const LAYERS = Symbol.for('dsh-qq-whale.layers');
+
+    const teardownLayers = (agent) => {
+      const layers = agent?.[LAYERS];
+      if (layers === undefined || layers === null) return false;
+      try { layers.stepDispose?.(); } catch { /* 忽略 */ }
+      try { layers.hideDispose?.(); } catch { /* 忽略 */ }
+      try { layers.guardDispose?.(); } catch { /* 忽略 */ }
+      try { delete agent[LAYERS]; } catch { /* 忽略 */ }
+      return true;
+    };
     const disposeAll = () => {
       for (const dispose of disposed.values()) {
         try { if (typeof dispose === 'function') dispose(); } catch { /* 忽略 */ }
@@ -306,13 +335,30 @@ export function installAgentGuard(ctx, options = {}) {
 
     /** 给一个 QQ agent 装守门（幂等：同一 agent 只装一次）。 */
     const guardAgent = (agent, options = {}) => {
-      if (disposed.has(agent)) return;
       const cfg = readCfg();
+      const sig = `${cfg.mode}:${signatureOf(Array.isArray(cfg.allowTools) ? cfg.allowTools : [])}`;
+
+      /**
+       * 幂等 + **替换**：同一个 agent 上只保留一层。
+       *
+       * 旧实现用 `disposed.has(agent)` 短路，但那份 Map 在插件重载后是空的，
+       * 而旧层还留在 agent 上 → 旧 guard 继续按老名单拒、旧 restrict 继续遮新工具。
+       * 现在：登记表存在且指纹一致 → 什么都不做；否则**先拆旧层再装新层**。
+       */
+      if (disposed.has(agent)) return;
+      const previous = agent?.[LAYERS];
+      if (previous !== undefined && previous !== null && previous.signature === sig) return;
+      const replaced = teardownLayers(agent);
+      if (replaced) ctx.logger?.info?.(`[dsh-qq-whale] 已替换旧权限层（agent ${String(agent.id)}）`);
       if (!isRestrictionActive(cfg)) {
         const why = cfg.mode === 'off' ? 'mode=off' : '白名单为空（视为不限制）';
         ctx.logger?.info?.(`[dsh-qq-whale] 跳过收窄（${why}），agent ${String(agent.id)}`);
         return;
       }
+
+      /** 本层登记的拆除函数（在 if 块里赋值，函数作用域声明，供尾部登记）。 */
+      let hideResult;
+      let step;
 
       // 传函数而不是数组：QQ agent 长期存活，名单必须每次调用现读（否则改白名单对老会话无效）
       const installed = installGuard(agent, () => readCfg().allowTools);
@@ -329,10 +375,12 @@ export function installAgentGuard(ctx, options = {}) {
         // 否则这一轮的工具清单仍是全量；订阅照旧保留，供名单热更新。
         let firstResult;
         if (options.hideNow === true) {
+          
           firstResult = hideTools(agent, cfg.allowTools);
+          hideResult = firstResult;
           if (firstResult.ok !== true) ctx.logger?.warn?.(`[dsh-qq-whale] 立即隐藏失败（${firstResult.reason}），等工具注册完成后再试`);
         }
-        hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
+        step = hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
 
         /**
          * 关键补丁：`agent/created` 触发时，preset 里的插件**可能还没注册完 scoped 工具**
@@ -366,6 +414,16 @@ export function installAgentGuard(ctx, options = {}) {
           } catch { /* 拿不到事件就靠 pre-step 兜底 */ }
         }
       }
+
+      // 把本层的拆除方式登记到 agent 上（跨插件重载仍可见）。
+      try {
+        agent[LAYERS] = {
+          signature: sig,
+          guardDispose: installed?.dispose,
+          hideDispose: options.hideNow === true ? (hideResult?.dispose ?? null) : null,
+          stepDispose: step?.dispose ?? null,
+        };
+      } catch { /* agent 不可写时退化为老行为 */ }
 
       // 归组是体验性能力：不 await、失败只记日志，绝不影响会话创建。
       void attachSessionToWorkspace(ctx, agent, ctx.logger);

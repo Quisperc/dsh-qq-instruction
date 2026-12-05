@@ -143,7 +143,7 @@ test('hideToolsAtFirstStep：名单不变不重复 restrict，名单变了才重
   const logs = [];
   const ctx = { logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m) } };
   const readCfg = () => ({ mode: 'hide', allowTools: allowNow });
-  assert.equal(hideToolsAtFirstStep(agent, DEFAULT_ALLOW, ctx, readCfg), true);
+  assert.equal(hideToolsAtFirstStep(agent, DEFAULT_ALLOW, ctx, readCfg).ok, true);
 
   const decision = {};
   assert.equal(await handler({}, async () => decision), decision);
@@ -377,4 +377,54 @@ test('tools/change：注册完成后补一次收窄，成功后解绑', async ()
   onChange();
   assert.equal(restrictCalls, 1, 'tools/change 应补一次 restrict');
   assert.equal(toolsChangeOff, 1, '成功后应解绑，不在热路径常驻');
+});
+
+test('重载后替换旧权限层：旧 guard 的 deny 不会把新工具永久遮住', async () => {
+  // 2026-12-06 真机：模块级 Map 在插件重载后清空，旧 guard/restrict 层留在长期存活的 agent 上，
+  // 导致「白名单有、全局有、agent 看不到」+「guard 按老名单拒」。层信息必须挂在 agent 上才能替换。
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
+  const globals = ['memory_search', 'qqbot_send_file', 'bash', 'share_post'];
+  let restrictCalls = 0;
+  let guardCalls = 0;
+  const agent = {
+    id: 'session-stale-layer',
+    session: { id: 'session-stale-layer', header: { agentPreset: 'qq', cwd: '/tmp' } },
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
+        restrict: () => { restrictCalls += 1; return () => {}; },
+        guard: () => { guardCalls += 1; return () => {}; },
+      }),
+      on: () => () => {},
+    },
+  };
+  const cfg = { mode: 'hide', allowTools: [...scoped, 'qqbot_send_file', 'memory_search', 'share_post'] };
+  const mkCtx = () => ({
+    on: (event, fn) => { if (event === 'agent/created') fn({ agent }); return () => {}; },
+    effect: (fn) => fn,
+    get: (n) => (n === 'agents' ? { list: () => [] } : undefined),
+    logger: { info: () => {}, warn: () => {} },
+  });
+
+  let disposed = 0;
+  const track = () => { disposed += 1; };
+  agent.ctx.get = () => ({
+    definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
+    restrict: () => { restrictCalls += 1; return track; },
+    guard: () => { guardCalls += 1; return track; },
+  });
+
+  installAgentGuard(mkCtx(), { readConfig: () => cfg });
+  assert.equal(guardCalls, 1, '第一次安装一层');
+
+  // 名单变了（share_post 后来才加入白名单）→ 必须替换旧层，而不是叠一层新的
+  const cfg2 = { mode: 'hide', allowTools: [...cfg.allowTools] };
+  installAgentGuard(mkCtx(), { readConfig: () => cfg2 });
+  assert.equal(guardCalls, 1, '名单没变时不应重复安装');
+  cfg2.allowTools.push('web_search');
+  installAgentGuard(mkCtx(), { readConfig: () => cfg2 });
+  assert.equal(guardCalls, 2, '名单变化后应替换（先拆旧层再装新层）');
+  assert.ok(disposed >= 1, '旧层必须被拆除');
+  assert.equal(typeof agent[Symbol.for('dsh-qq-whale.layers')], 'object', '层信息登记在 agent 上');
+  assert.equal(typeof agent[Symbol.for('dsh-qq-whale.layers')].guardDispose, 'function', 'guard 拆除函数已登记');
 });
