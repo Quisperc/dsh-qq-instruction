@@ -28,6 +28,53 @@
   },
   "plugins": [
     {
+      "name": "dsh-qq-share",
+      "title": {
+        "en": "QQ link sharing",
+        "zh": "QQ 分享解析"
+      },
+      "description": {
+        "en": "Adds a share_post tool: parses x.com/twitter.com links into text, photos and video, then sends them straight to the current QQ chat. Enabled by default; needs appId/appSecret.",
+        "zh": "装上即多一个 share_post 工具：把 x.com/twitter.com 链接解析成正文与图片/视频，直接发到当前 QQ 会话。默认开启，需填 appId/appSecret。"
+      },
+      "icon": "../packages/dsh-qq-share/icon.svg",
+      "author": "civer",
+      "homepage": "https://github.com/Quisperc/dsh-qq-instruction",
+      "repository": {
+        "url": "https://github.com/Quisperc/dsh-qq-instruction",
+        "directory": "packages/dsh-qq-share"
+      },
+      "metadata": {
+        "category": "qq",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "qq",
+          "qqbot",
+          "twitter",
+          "x.com",
+          "fxtwitter",
+          "share",
+          "media"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796495269,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "ff347861a1c39c2899d6c053bbee10e759515ed0",
+            "path": "packages/dsh-qq-share"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        }
+      ]
+    },
+    {
       "name": "dsh-qq-vault",
       "title": {
         "en": "QQBot backup",
@@ -64,11 +111,11 @@
       "versions": [
         {
           "version": "0.7.0",
-          "publishTimestamp": 1796214646,
+          "publishTimestamp": 1796495269,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "a3dd39689a5576d0598b7a07ee075a362cd27011",
+            "commit": "ff347861a1c39c2899d6c053bbee10e759515ed0",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -148,11 +195,11 @@
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1796214646,
+          "publishTimestamp": 1796495269,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "a3dd39689a5576d0598b7a07ee075a362cd27011",
+            "commit": "ff347861a1c39c2899d6c053bbee10e759515ed0",
             "path": "packages/dsh-qq-voice"
           },
           "engines": {
@@ -295,6 +342,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.18.0",
+          "publishTimestamp": 1796495269,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "ff347861a1c39c2899d6c053bbee10e759515ed0",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.17.2",
           "publishTimestamp": 1796214646,

@@ -172,6 +172,19 @@ if (latest === null) {
   }
 }
 
+// ---------------------------------------------------------------- 6.9) 分享解析（ADR-017）
+{
+  const sharePkg = join(PROFILE_DIR, 'node_modules', 'dsh-qq-share', 'package.json');
+  let shareOk = false;
+  try { shareOk = JSON.parse(readFileSync(sharePkg, 'utf8')).name === 'dsh-qq-share'; } catch { /* 未安装 */ }
+  const allowSrc = readFileSync(join(PROFILE_DIR, 'node_modules', 'dsh-qq-whale', 'lib', 'config.js'), 'utf8');
+  const allowListed = /\bshare_post\b/.test(allowSrc);
+  check('分享解析在位', shareOk && allowListed,
+    shareOk ? (allowListed ? 'dsh-qq-share 已安装且 share_post 在白名单' : '插件在，但 whale 白名单没放行 share_post')
+      : 'dsh-qq-share 未安装（可选插件，未装可忽略）',
+    '装包 → 软链进 profile node_modules → 加 dsh.profile.bundles → 白名单加 share_post');
+}
+
 // ---------------------------------------------------------------- 7) 配置耦合约束
 if (composed !== null) {
   const patchPath = join(PROFILE_DIR, 'cordis.patch.yml');

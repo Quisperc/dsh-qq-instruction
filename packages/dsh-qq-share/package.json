@@ -1,0 +1,93 @@
+{
+  "name": "dsh-qq-share",
+  "version": "0.1.0",
+  "description": "把 Twitter/X 链接解析成正文/图片/视频，并以原生媒体流（QQ REST，msg_type=2/7）发到当前 QQ 会话；不用图床。",
+  "icon": "icon.svg",
+  "author": "civer",
+  "type": "module",
+  "main": "lib/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json",
+    "./config": "./lib/config.js",
+    "./render": "./lib/render.js",
+    "./transport": "./lib/transport.js",
+    "./peer": "./lib/peer.js",
+    "./media": "./lib/media.js",
+    "./providers": "./lib/providers/index.js",
+    "./twitter": "./lib/providers/twitter.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "CHANGELOG.md",
+    "cordis.patch.yml",
+    "icon.svg",
+    "LICENSE",
+    "locale",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.6",
+    "dsh": ">=0.2.0-rc.2"
+  },
+  "dsh": {
+    "runtime": "host",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dsh": ">=0.2.0-rc.2 <0.3.0"
+    },
+    "catalog": {
+      "category": "qq",
+      "summary": {
+        "en": "Parses Twitter/X links and sends the post text, photos and video as native QQ media (no image host).",
+        "zh": "把 Twitter/X 链接解析成正文与图片/视频，走 QQ REST 以原生媒体发出（不用图床）。"
+      },
+      "capabilities": [
+        "qq",
+        "twitter",
+        "tool",
+        "media"
+      ]
+    }
+  },
+  "meta": {
+    "title": "QQ 分享解析",
+    "description": "装上即多一个 share_post 工具：把 x.com/twitter.com 链接解析成正文与图片/视频，直接发到当前 QQ 会话。默认开启，需填 appId/appSecret。"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "qq",
+    "qqbot",
+    "twitter",
+    "x.com",
+    "fxtwitter",
+    "share",
+    "media"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Quisperc/dsh-qq-instruction.git",
+    "directory": "packages/dsh-qq-share"
+  },
+  "homepage": "https://github.com/Quisperc/dsh-qq-instruction/tree/main/packages/dsh-qq-share",
+  "bugs": {
+    "url": "https://github.com/Quisperc/dsh-qq-instruction/issues"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.5"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
+}

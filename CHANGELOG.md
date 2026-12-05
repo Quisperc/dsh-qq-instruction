@@ -4,6 +4,25 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.5.0] - 2026-12-06（新增 dsh-qq-share：推文 → 原生媒体流；ADR-017）
+
+### Added — `packages/dsh-qq-share` 0.1.0
+- 工具 `share_post(url, send=true)`：解析 Twitter/X 链接 → markdown 文本 + 原生图片 + 视频，直接发到当前 QQ 会话
+- provider 注册表：`providers/<platform>.js` 一文件一站点（后续 B 站/小红书/抖音只加文件，工具层不动）
+- 独立 QQ REST 客户端（appId+secret 换 token，**不启 WS**，不干扰官方插件）；peer 通过 `model-prefs.json` 反查
+- 降级：视频超时长/超大 → 不发视频，文本里提示点链接看原推
+- 单测 75 项（URL 路由 / 解析 / 渲染 / peer / payload / 降级）
+- 真机验证：markdown、图片、视频**三种发送均 200**
+
+### Changed — dsh-qq-whale 0.18.0
+- `allowTools` 18 → **19 项**（新增 `share_post`，OPTIONAL 层）
+
+### Added — 自检
+- `verify:official` 12 → **13 项**：新增「分享解析在位」（插件已装 + 白名单放行）
+
+### 说明
+- **为什么不做卡片**：真机探针显示 `msg_type=8` 卡片要求 `pic_url` 能被 QQ 转存，Twitter/github/jsdelivr 等外网域名一律 `40034141 图片转存失败`，只有国内可达图床可过；而图片/视频自己上传后发 `msg_type=7` **既能看又能播**，且零图床依赖。
+
 ## [2.4.2] - 2026-12-02（修复：联网工具「看得见、一调用被拒」）
 
 ### Fixed — dsh-qq-whale 0.17.2

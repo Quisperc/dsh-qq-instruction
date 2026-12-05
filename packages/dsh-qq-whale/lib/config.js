@@ -74,6 +74,12 @@ export const OPTIONAL_ALLOW = Object.freeze([
    */
   'web_search',
   'web_fetch',
+  /**
+   * 分享解析（ADR-017，dsh-qq-share）。同样道理：它注册在全局，
+   * restrict 会把它当"白名单外"遮掉、guard 也会拒——必须显式放行。
+   * 放在 OPTIONAL：不装 share 插件时名单里多一个名字无害。
+   */
+  'share_post',
 ]);
 
 export const DEFAULT_ALLOW = Object.freeze([...CORE_ALLOW, ...OPTIONAL_ALLOW]);

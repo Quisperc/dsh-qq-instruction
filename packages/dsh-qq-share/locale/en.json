@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQ link sharing",
+    "description": "Adds a share_post tool: parses x.com/twitter.com links into text, photos and video, then sends them straight to the current QQ chat. Enabled by default; needs appId/appSecret."
+  }
+}

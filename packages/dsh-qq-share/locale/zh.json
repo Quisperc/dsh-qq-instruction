@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQ 分享解析",
+    "description": "装上即多一个 share_post 工具：把 x.com/twitter.com 链接解析成正文与图片/视频，直接发到当前 QQ 会话。默认开启，需填 appId/appSecret。"
+  }
+}
