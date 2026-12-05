@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-share",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "把 Twitter/X 链接解析成正文/图片/视频，并以原生媒体流（QQ REST，msg_type=2/7）发到当前 QQ 会话；不用图床。",
   "icon": "icon.svg",
   "author": "civer",

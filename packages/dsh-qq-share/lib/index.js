@@ -17,6 +17,7 @@
  * 只在启动时读一次的话，设置页改完不会生效。
  */
 
+import { defineTool } from '@deepseek-ai/dsh-tools';
 import { Config, DEFAULT_CONFIG, hasCredentials, readConfig } from './config.js';
 import { createShareTool, TOOL_DESCRIPTION, TOOL_NAME } from './tools/share.js';
 
@@ -36,29 +37,6 @@ export const name = 'dsh-qq-share';
 export const inject = ['tools'];
 
 /**
- * 注册工具：宿主 tools 服务的取法在 0.2.x 里有两种形态，这里都覆盖。
- *
- * @param {any} ctx
- * @param {() => any} make 每次调用返回新的工具定义（restrict/registrar 可能重建）
- * @returns {boolean} 是否已同步注册成功
- */
-function registerTool(ctx, make) {
-  const ready = (typeof ctx.get === 'function') ? ctx.get('tools') : undefined;
-  if (ready !== undefined && ready !== null && typeof ready.register === 'function') {
-    ctx.effect(() => ready.register(make()));
-    return true;
-  }
-  if (typeof ctx.inject === 'function') {
-    ctx.inject(['tools'], (child) => {
-      child.effect(() => child.get('tools').register(make()));
-    });
-    return false;
-  }
-  ctx.effect(() => ctx.tools.register(make()));
-  return true;
-}
-
-/**
  * 插件入口。
  *
  * @param {any} ctx Cordis 上下文
@@ -68,25 +46,31 @@ export function apply(ctx, rawConfig) {
   /** 每次现读，绝不缓存。 */
   const current = () => readConfig(rawConfig);
   const tool = createShareTool({ getConfig: current, logger: ctx.logger });
+  const def = typeof defineTool === 'function' ? defineTool(tool) : tool;
 
-  void (async () => {
-    let defineTool;
-    try {
-      ({ defineTool } = await import('@deepseek-ai/dsh-tools'));
-    } catch (error) {
-      ctx.logger?.warn?.(`[dsh-qq-share] 拿不到 @deepseek-ai/dsh-tools，${TOOL_NAME} 未注册：${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
+  /**
+   * **同步注册**，不要放到 async IIFE 里。
+   *
+   * 2026-12-06 真机踩到：异步注册（`void (async () => { await import(...); ctx.effect(...) })()`）
+   * 在 bundle 热重载 / HMR 重组时可能落在「已失效的 ctx」上——结果是
+   * 工具进了模型可见 schema（header 19 项），但执行器里查不到，一调就
+   * `unknown tool "share_post"`，下一轮又整个消失（header 回 18）。
+   *
+   * 静态 import + 同步 ctx.effect 把注册和插件生命周期绑死：apply 活多久，
+   * 工具就在多久，不会再出现「看得见、调不到」。
+   */
+  if (def === null || def === undefined) {
+    ctx.logger?.warn?.(`[dsh-qq-share] ${TOOL_NAME} 定义为空，未注册`);
+    return;
+  }
+  ctx.effect(() => ctx.tools.register(def));
 
-    registerTool(ctx, () => (typeof defineTool === 'function' ? defineTool(tool) : tool));
-
-    const cfg = current();
-    if (cfg.enabled !== true) {
-      ctx.logger?.info?.('[dsh-qq-share] 已加载但未启用（enabled=false）；到设置页打开后生效');
-    } else if (!hasCredentials(cfg)) {
-      ctx.logger?.info?.(`[dsh-qq-share] ${TOOL_NAME} 已注册，但缺 appId/appSecret：目前只能 send=false 解析`);
-    } else {
-      ctx.logger?.info?.(`[dsh-qq-share] ${TOOL_NAME} 已注册（appId=${cfg.appId}；图片 ≤${cfg.maxImages} 张/≤${cfg.maxImageMB}MB，视频 ≤${cfg.maxVideoSeconds}s/≤${cfg.maxVideoMB}MB）`);
-    }
-  })();
+  const cfg = current();
+  if (cfg.enabled !== true) {
+    ctx.logger?.info?.('[dsh-qq-share] 已加载但未启用（enabled=false）；到设置页打开后生效');
+  } else if (!hasCredentials(cfg)) {
+    ctx.logger?.info?.(`[dsh-qq-share] ${TOOL_NAME} 已注册，但缺 appId/appSecret：目前只能 send=false 解析`);
+  } else {
+    ctx.logger?.info?.(`[dsh-qq-share] ${TOOL_NAME} 已注册（appId=${cfg.appId}；图片 ≤${cfg.maxImages} 张/≤${cfg.maxImageMB}MB，视频 ≤${cfg.maxVideoSeconds}s/≤${cfg.maxVideoMB}MB）`);
+  }
 }

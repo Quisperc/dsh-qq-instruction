@@ -4,6 +4,13 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.5.1] - 2026-12-06（修复：share_post「看得见、调不到」）
+
+### Fixed — dsh-qq-share 0.1.1
+- **现象**：模型调用 `share_post` 报 `unknown tool "share_post"`；session 日志显示 header 里一度有它（19 项），下一轮又消失（18 项）
+- **根因**：工具注册放在 `void (async () => { await import(...); ctx.effect(...) })()` 里。bundle 热重载/HMR 重组时，异步注册可能落在一个**已失效的 ctx** 上——schema 进去了、执行器的注册随 ctx 一起没了，于是「看得见、调不到」，再下一轮整个消失
+- **修法**：改为**静态 import + 同步 `ctx.effect(() => ctx.tools.register(def))`**，注册与插件生命周期绑死；README 与代码注释记录该坑
+
 ## [2.5.0] - 2026-12-06（新增 dsh-qq-share：推文 → 原生媒体流；ADR-017）
 
 ### Added — `packages/dsh-qq-share` 0.1.0
