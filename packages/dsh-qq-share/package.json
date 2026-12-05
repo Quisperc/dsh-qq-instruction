@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-share",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "把 Twitter/X 链接解析成正文/图片/视频，并以原生媒体流（QQ REST，msg_type=2/7）发到当前 QQ 会话；不用图床。",
   "icon": "icon.svg",
   "author": "civer",
@@ -33,7 +33,7 @@
   ],
   "engines": {
     "node": ">=22.6",
-    "dsh": ">=0.2.0-rc.2"
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
   },
   "dsh": {
     "runtime": "host",
@@ -41,7 +41,7 @@
       "patch": "./cordis.patch.yml"
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.2 <0.3.0"
+      "dsh": ">=0.2.2-rc.5 <0.3.0"
     },
     "catalog": {
       "category": "qq",
@@ -83,6 +83,7 @@
   },
   "license": "MIT",
   "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.3.0",
     "@deepseek-ai/schemastery": "^3.18.5"
   },
   "peerDependenciesMeta": {

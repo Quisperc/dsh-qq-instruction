@@ -144,3 +144,29 @@ ln -sfn /data/dsh/profiles/web/node_modules \
 - 只发主动消息，不拿 `msg_id`；平台频控 60qpm（bot）/ 20qpm（单关系）/ 每群每天 1000 条。
 - 一条推文只发**第一个**视频；图片按 `maxImages` 截断。
 - 不做转码：视频格式由 fxtwitter 给出（mp4），QQ 是否接受取决于平台侧。
+
+## 依赖与兼容性
+
+本包**静态 import** `@deepseek-ai/dsh-tools` 的 `defineTool`（与官方 `dsh-tool-todo` / `dsh-tool-ask-user` / `dsh-tool-fs` 完全一致的写法）：
+
+```js
+import { defineTool } from '@deepseek-ai/dsh-tools';
+
+export const inject = ['tools'];
+
+export function apply(ctx, config) {
+  const def = defineTool(createShareTool({ getConfig: () => readConfig(config) }));
+  ctx.effect(() => ctx.tools.register(def));   // 同步注册
+}
+```
+
+**为什么不动态 import**：工具注册必须与插件生命周期同步。放进 `void (async () => { await import(...) })` 后，bundle 热重载时可能落在失效的 ctx 上——schema 有、执行器没有，调用报 `unknown tool`（2026-12-06 真机踩过，见 CHANGELOG 0.1.1）。
+
+**代价与应对**：静态 import 带来版本耦合，所以：
+
+| 声明 | 作用 |
+|---|---|
+| `peerDependencies['@deepseek-ai/dsh-tools']` | 让安装器在安装期就校验宿主版本，而不是运行期报"模块找不到" |
+| `engines.dsh` 与 `dsh.compatibility.dsh` | 同一个范围 `>=0.2.2-rc.5 <0.3.0`，DSH 升大版本时明确拒绝而不是半死不活 |
+
+升级 DSH 时先跑 `npm test`；若 `defineTool` 签名变化，会在加载期直接报错（fail fast），按报错改一行即可。

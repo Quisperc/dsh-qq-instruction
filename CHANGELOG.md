@@ -4,6 +4,16 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.5.2] - 2026-12-06（share：补 peer 依赖声明，对齐官方范式）
+
+### Changed — dsh-qq-share 0.1.2
+- 补 `peerDependencies[@deepseek-ai/dsh-tools]`（`>=0.2.2-rc.5 <0.3.0`）——之前**静态 import 了却没声明**，安装器无法校验宿主版本
+- `engines.dsh` 与 `dsh.compatibility.dsh` 统一为同一范围
+- README 新增「依赖与兼容性」：说明为何静态 import（官方同款写法）、为何不动态 import（会踩失效 ctx），以及升级 DSH 时怎么处理
+
+### 说明
+- 静态 import `@deepseek-ai/dsh-tools` **不是写死违规**：官方 `dsh-tool-todo/ask-user/fs` 都是这样写的，差别只在官方声明了 peer 依赖，我们现在也对齐了。
+
 ## [2.5.1] - 2026-12-06（修复：share_post「看得见、调不到」）
 
 ### Fixed — dsh-qq-share 0.1.1

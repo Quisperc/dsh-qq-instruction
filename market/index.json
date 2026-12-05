@@ -60,6 +60,19 @@
       },
       "versions": [
         {
+          "version": "0.1.2",
+          "publishTimestamp": 1796496213,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
+            "path": "packages/dsh-qq-share"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.3.0"
+          }
+        },
+        {
           "version": "0.1.1",
           "publishTimestamp": 1796496039,
           "source": {
@@ -124,11 +137,11 @@
       "versions": [
         {
           "version": "0.7.0",
-          "publishTimestamp": 1796496039,
+          "publishTimestamp": 1796496213,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "b727850fef25bba927c753b985d032143df2399b",
+            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -208,11 +221,11 @@
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1796496039,
+          "publishTimestamp": 1796496213,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "b727850fef25bba927c753b985d032143df2399b",
+            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
             "path": "packages/dsh-qq-voice"
           },
           "engines": {
@@ -357,11 +370,11 @@
       "versions": [
         {
           "version": "0.18.0",
-          "publishTimestamp": 1796496039,
+          "publishTimestamp": 1796496213,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "b727850fef25bba927c753b985d032143df2399b",
+            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
             "path": "packages/dsh-qq-whale"
           },
           "engines": {
