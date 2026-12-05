@@ -34,6 +34,8 @@ export function apply(ctx, rawConfig) {
   /** 每次调用都读最新值，绝不缓存。 */
   const current = () => readConfig(rawConfig);
 
+  // 让 agent-guard 的诊断日志能落到插件 logger（它拿不到 ctx，用一次性全局钩子）。
+  globalThis.__dshWhaleWarn = (msg) => ctx.logger?.warn?.(`[dsh-qq-whale] ${msg}`);
   installAgentGuard(ctx, { readConfig: current });
 
   const cfg = current();

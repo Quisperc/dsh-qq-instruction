@@ -180,6 +180,23 @@ export function hideTools(agent, allow = DEFAULT_ALLOW) {
     };
   }
 
+  /**
+   * 诊断：白名单里有、全局也注册了，但这个 agent 看不到 —— 说明身上还盖着一层
+   * **旧的** restrict（restrict 语义是「限制相交」，旧 deny 撤不掉，只会一直交集）。
+   * 典型场景：某个工具后来才加进白名单，而旧层在它进白名单之前就把它 deny 了。
+   * 这种状态**只能重建会话**（新 agent 才有干净的 scope），所以必须明确告警。
+   */
+  const stuck = allow.filter((n) => globalNames.includes(n) && !seen.has(n));
+  if (stuck.length > 0) {
+    try {
+      // 这里没有插件 ctx 可用；agent 上通常也没有 logger，所以只在调用方给的日志器存在时输出。
+      const warn = globalThis.__dshWhaleWarn;
+      if (typeof warn === 'function') {
+        warn(`检测到旧 restrict 层：${stuck.slice(0, 3).join(',')} 已在白名单但仍不可见（agent ${String(agent.id)}）；重建会话后生效`);
+      }
+    } catch { /* 日志失败不影响主流程 */ }
+  }
+
   const deny = globalNames.filter((n) => !allow.includes(n));
   if (deny.length === 0) return { ok: true, hidden: 0, denied: [] };
 

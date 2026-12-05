@@ -61,11 +61,11 @@
       "versions": [
         {
           "version": "0.1.2",
-          "publishTimestamp": 1796496213,
+          "publishTimestamp": 1796496485,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
+            "commit": "151066eb3389ebf98ee84d6e09ccfbaa073eb5c6",
             "path": "packages/dsh-qq-share"
           },
           "engines": {
@@ -137,11 +137,11 @@
       "versions": [
         {
           "version": "0.7.0",
-          "publishTimestamp": 1796496213,
+          "publishTimestamp": 1796496485,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
+            "commit": "151066eb3389ebf98ee84d6e09ccfbaa073eb5c6",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -221,11 +221,11 @@
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1796496213,
+          "publishTimestamp": 1796496485,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "7378f264942e4332d789b3fc0d65caa0549bfe73",
+            "commit": "151066eb3389ebf98ee84d6e09ccfbaa073eb5c6",
             "path": "packages/dsh-qq-voice"
           },
           "engines": {
@@ -368,6 +368,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.18.1",
+          "publishTimestamp": 1796496485,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "151066eb3389ebf98ee84d6e09ccfbaa073eb5c6",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.18.0",
           "publishTimestamp": 1796496213,
