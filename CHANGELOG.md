@@ -4,6 +4,30 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.7.0] - 2026-12-09（抽 dsh-qq-core + 新增 dsh-qq-image：发图/图库/生图）
+
+### Added — `packages/dsh-qq-core` 0.1.0
+- 抽出通用底座：`transport`（token 缓存 / 上传 / `msg_type=7` / markdown）、`peer`（model-prefs 反查）、`media`（带上限下载）、`hash`（sha256）
+- 无业务、无工具、无配置；依赖方向 `share → core`、`image → core`
+
+### Added — `packages/dsh-qq-image` 0.1.0
+- `image_send(source)`：本地路径 / http(s) / `sticker:<名或标签>` / `generated:<prompt>`
+- `sticker_manage(action)`：list / add / tag / remove / stats；图库 `QQ_msg/stickers`，sha256 去重、标签累加、软上限只告警
+- `image_generate(prompt)`：火山方舟 Seedream（兼容 b64/url 响应）
+- **自动收图**：扫 `.dsh-qqbot/media/` 增量入库（去重 + 冷却限频 + `auto` 标签，首启只记录）
+- 单测 23 项
+
+### Changed
+- `dsh-qq-share` 0.1.3：transport/peer/media 改为 `dsh-qq-core` 兼容出口（导入路径不变，75 项测试全过）
+- `dsh-qq-whale` 0.19.1：`allowTools` 19 → **22 项**（加 `image_send` / `sticker_manage` / `image_generate`）
+- `verify:official` 13 → **14 项**（新增「发图工具在位」）
+
+### 实测（真机）
+- 本地图直发 ✅（上传 + 返回 messageId）
+- 方舟生图并发出 ✅（706KB）
+- 图库入库/去重/打标签/按标签查 ✅
+- 运行时 `listTools` 可见三条工具 ✅
+
 ## [2.6.1] - 2026-12-06（修 QQ 会话重建漏清引用 → ENOENT 崩溃）
 
 ### Fixed — 运维流程

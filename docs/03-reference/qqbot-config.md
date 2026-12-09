@@ -212,8 +212,9 @@
 | 会发语音 | voice 合成 + 官方发送 | `voice.*` + `sendFile.extraRoots` | ✅ 已验证（私聊 + 群） |
 | 会看图 | 官方 `media` 下载 + 模型 `read_image` | `media.enabled`（默认开）；`vision.*` 未启用 | ✅ 已验证（`read_image` 路径） |
 | 推文链接 → 图文/视频 | **我们** `dsh-qq-share`（独立 REST，不启 WS） | `share_post` + `allowTools` 放行；凭据与官方插件同一个 bot（ADR-017） | ✅ 真机已发（图片/视频 200） |
+| 发图（本地/网络/表情包/生图） | **我们** `dsh-qq-image` | `image_send` / `sticker_manage` / `image_generate`；图库在 `QQ_msg/stickers`（ADR-018） |
 | 人格是大肥鱼 | whale 的 preset `persona.prefix` | 仓库 `packages/dsh-qq-whale/cordis.patch.yml` + `persona/whale.md` | ✅ 已验证（系统提示含人设） |
-| 只给它该用的工具 | whale | `mode` / `allowTools` | ✅ 已验证（19 项） |
+| 只给它该用的工具 | whale | `mode` / `allowTools` | ✅ 已验证（22 项） |
 | 会话不出现在「未分组」 | whale 自动归组 | 无配置 | ✅ 已验证 |
 | 能备份 / 换机 | vault | 设置页勾选 | ✅ 路由已验证（UI 未点） |
 | 权限不收紧 | 用户决定 | `access.*` 保持 `open`，平台侧维护 | ✅ 已决定 |

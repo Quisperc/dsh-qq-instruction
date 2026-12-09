@@ -12,7 +12,7 @@
 | 查字段、查参数、查结论 | `03-reference/` | ✅ 现行（历史项已标注） |
 | 想知道为什么这么设计 | `04-explanation/` | ✅ 解释层，不含操作 |
 
-**版本基线（2026-12-06）**：DSH `0.2.2-rc.5` · 官方 QQ Bot 协议 `@tencent-connect/dsh-qqbot 0.5.5`（peer `@tencent-connect/qqbot-connector 1.2.0`）· `dsh-qq-whale 0.18.0` · `dsh-qq-share 0.1.0` · `dsh-qq-voice 0.5.0` · `dsh-qq-vault 0.7.0`。
+**版本基线（2026-12-09）**：DSH `0.2.2-rc.5` · 官方 QQ Bot 协议 `@tencent-connect/dsh-qqbot 0.5.5` · `dsh-qq-whale 0.19.1` · `dsh-qq-core 0.1.0` · `dsh-qq-share 0.1.3` · `dsh-qq-image 0.1.0` · `dsh-qq-voice 0.5.0` · `dsh-qq-vault 0.7.0`。
 读到与这行不符的版本号，以这行为准。旧的 NapCat/OneBot 通道**已彻底移除**，只留在 git tag `napcat-final` 里（决策见 [ADR-014](./04-explanation/decisions/ADR-014-official-qqbot.md)）。
 
 **状态标记**：✅ 现行 · 📖 参考 · 🕚 历史（内容作废，仅保留链接或考古价值）
@@ -80,7 +80,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| [`../packages/`](../packages/) | 自研插件：`dsh-qq-whale`（preset + 人设卡 + 工具面 + 归组）、`dsh-qq-share`（推文 → 原生媒体流，ADR-017）、`dsh-qq-voice`（TTS 合成落盘）、`dsh-qq-vault`（逐项备份/恢复） |
+| [`../packages/`](../packages/) | 自研插件：`dsh-qq-whale`（preset + 人设卡 + 工具面 + 归组）、`dsh-qq-core`（传输底座，ADR-018）、`dsh-qq-share`（推文 → 原生媒体流，ADR-017）、`dsh-qq-image`（发图/图库/生图，ADR-018）、`dsh-qq-voice`（TTS 合成落盘）、`dsh-qq-vault`（逐项备份/恢复） |
 | [`../market/`](../market/) | 插件市场索引：`index.json`（format 1）+ 托管/发版手册 |
 | [`../scripts/`](../scripts/) | `install-whale`、`verify-live`（真机自检）、`make-market-index`、`push-all`、换机三件套 |
 | [`../persona/`](../persona/) | 人格卡真源 `whale.md`（大肥鱼，4497 字） |

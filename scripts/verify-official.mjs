@@ -179,6 +179,11 @@ if (latest === null) {
   try { shareOk = JSON.parse(readFileSync(sharePkg, 'utf8')).name === 'dsh-qq-share'; } catch { /* 未安装 */ }
   const allowSrc = readFileSync(join(PROFILE_DIR, 'node_modules', 'dsh-qq-whale', 'lib', 'config.js'), 'utf8');
   const allowListed = /\bshare_post\b/.test(allowSrc);
+  const imageOk = ['image_send', 'sticker_manage', 'image_generate'].every((n) => allowSrc.includes(`'${n}'`));
+  check('发图工具在位', imageOk && existsSync(join(PROFILE_DIR, 'node_modules', 'dsh-qq-image', 'package.json')),
+    imageOk ? 'dsh-qq-image 已安装且三条工具在白名单' : '缺 image_send/sticker_manage/image_generate 之一',
+    '装 dsh-qq-image → 软链进 profile → 加 bundle → 白名单加三条工具');
+
   check('分享解析在位', shareOk && allowListed,
     shareOk ? (allowListed ? 'dsh-qq-share 已安装且 share_post 在白名单' : '插件在，但 whale 白名单没放行 share_post')
       : 'dsh-qq-share 未安装（可选插件，未装可忽略）',

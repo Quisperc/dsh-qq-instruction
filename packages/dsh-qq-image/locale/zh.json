@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQ 发图",
+    "description": "装上即多三个工具：image_send（本地/网络/表情包/生成图）、sticker_manage（表情包库增删改查）、image_generate（云端生图）。默认开启，需填 appId/appSecret；生图另填 gen.apiKey。"
+  }
+}

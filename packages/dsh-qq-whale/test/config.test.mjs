@@ -68,9 +68,9 @@ test('删掉的字段不存在：enabled / hideFromModel / presetId 都不再是
   assert.deepEqual(cfg, { mode: 'hide', allowTools: DEFAULT_ALLOW });
 });
 
-test('白名单 19 项：含联网与分享解析，但不含终端/子代理/工作流', () => {
-  assert.equal(DEFAULT_ALLOW.length, 19);
-  assert.equal(new Set(DEFAULT_ALLOW).size, 19, '不能有重复项');
+test('白名单 22 项：含联网、分享与发图，但不含终端/子代理/工作流', () => {
+  assert.equal(DEFAULT_ALLOW.length, 22);
+  assert.equal(new Set(DEFAULT_ALLOW).size, 22, '不能有重复项');
   // 换协议后必须让位给官方工具名，并挡掉终端/子代理/工作流这类重型工具
   for (const banned of ['terminal_open', 'bash', 'subagent', 'workflow', 'create_worktree']) {
     assert.equal(DEFAULT_ALLOW.includes(banned), false, banned + ' 不该在白名单');
@@ -81,6 +81,9 @@ test('白名单 19 项：含联网与分享解析，但不含终端/子代理/�
   assert.equal(DEFAULT_ALLOW.includes('web_fetch'), true, 'web_fetch 必须进 allowTools（ADR-016）');
   // ADR-017：share_post 注册在全局，restrict/guard 都会遮/拒，必须显式放行
   assert.equal(DEFAULT_ALLOW.includes('share_post'), true, 'share_post 必须进 allowTools（ADR-017）');
+  for (const n of ['image_send', 'sticker_manage', 'image_generate']) {
+    assert.equal(DEFAULT_ALLOW.includes(n), true, n + ' 必须进 allowTools（ADR-018）');
+  }
   // 识图唯一通路，不能删
   assert.ok(DEFAULT_ALLOW.includes('read_image'));
   // 语音/文件发送走官方 qqbot_send_file（语音靠扩展名分流）

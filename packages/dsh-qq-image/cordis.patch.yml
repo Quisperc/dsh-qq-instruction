@@ -1,0 +1,11 @@
+# dsh-qq-image 的 bundle 补丁：只往 profile 组合树里插自己这一条。
+#
+# 纯 `- id: dsh-qq-image` 是「修改已有条目」，条目不存在时会被跳过（等于没装）。
+# 新增条目必须用 insert，所以这里写成一行 insert（与同仓 share/voice/whale 一致）。
+#
+# 配置不写在这里：这个文件会随升级被覆盖。出厂值在 lib/config.js，
+# 运行时值由设置页写进 profile 的 cordis.patch.yml（同名条目 + config 段，按 id 合并）。
+# appId/appSecret/gen.apiKey 必须由部署方显式填写，代码里不写死任何 bot 身份。
+- insert:
+    - id: dsh-qq-image
+      name: 'dsh-qq-image'

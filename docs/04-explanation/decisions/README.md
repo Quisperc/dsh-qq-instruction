@@ -25,6 +25,8 @@
 
 | [ADR-017](./ADR-017-share-native-media.md) | 分享解析走「原生媒体流」（图片/视频自己上传），不做卡片：卡片封面需国内图床，外链一律 40034141 | ✅ **有效** |
 
+| [ADR-018](./ADR-018-image-plugin-and-core.md) | 抽 `dsh-qq-core`（transport/peer/media/hash）+ 新增 `dsh-qq-image`（本地/网络/表情包/生图） | ✅ **有效** |
+
 ---
 
 ## 版本状态（2026-12-02）

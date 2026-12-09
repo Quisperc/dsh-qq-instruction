@@ -9,7 +9,7 @@
 
 ## 1. 一句话结论
 
-**工具面 19 项 = 它能执行的 = 它能看见的**（14 全局白名单 + 4 项由 preset 提供的 scoped 之外的差异见下）（默认 `mode: hide`）。
+**工具面 22 项 = 它能执行的 = 它能看见的**（14 全局白名单 + 4 项由 preset 提供的 scoped 之外的差异见下）（默认 `mode: hide`）。
 
 > ⚠️ **关键语义（ADR-015）**：`tools.restrict` **只能遮"全局注册"的工具**，遮不掉 agent scope 里的 scoped 注册。
 > 工具面 = **preset 提供的 scoped 工具**（read/write/edit/read_image/ask_user_question/todo_write，由 preset 的 `plugins` 列表决定）
@@ -46,7 +46,7 @@ agent.session.header.agentPreset === 'qq'
 
 ---
 
-## 3. 工具面 19 项（默认值）
+## 3. 工具面 22 项（默认值）
 
 | 分组 | 工具 | 说明 |
 |---|---|---|
@@ -54,6 +54,7 @@ agent.session.header.agentPreset === 'qq'
 | **工作区读写** | `read` `write` `edit` `read_image` | `read_image` 用于主动打开工作区图片文件（QQ 收图由插件自己下载并交给模型，不靠它） |
 | **交互** | `ask_user_question` `todo_write` | 反问与记事 |
 | **分享解析** | `share_post` | 推文链接 → 正文/图片/视频并直接发到当前会话（ADR-017；全局工具，必须进 `allowTools`） |
+| **发图** | `image_send` `sticker_manage` `image_generate` | 本地/网络/表情包/方舟生图（ADR-018）；图片走自有 REST 上传，不受 `sendFile` 白名单限制 |
 | **联网** | `web_search` `web_fetch` | 查梗/时效信息（2026-12-02 加回，ADR-016）。⚠️ 它们是 **scoped**（restrict 遮不到），但**必须写进 `allowTools`**——`guard` 是执行期白名单，不写就会「看得见、一调用被拒」 |
 | **记忆** | `memory_search` `memory_read` `memory_remember` `memory_update` `memory_project` `memory_find_similar` `memory_dream` `memory_home` | `meow-memory` 按工作区存放，群聊私聊共用一份 |
 

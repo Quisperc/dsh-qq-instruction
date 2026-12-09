@@ -1,0 +1,91 @@
+{
+  "name": "dsh-qq-image",
+  "version": "0.1.0",
+  "description": "给 QQBot 加发图能力：image_send 发本地/网络/表情包/生成图，sticker_manage 管理表情包库，image_generate 调云端生图。",
+  "icon": "icon.svg",
+  "author": "civer",
+  "type": "module",
+  "main": "lib/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "CHANGELOG.md",
+    "cordis.patch.yml",
+    "icon.svg",
+    "LICENSE",
+    "locale",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.6",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "runtime": "host",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dsh": ">=0.2.2-rc.5 <0.3.0"
+    },
+    "catalog": {
+      "category": "qq",
+      "summary": {
+        "en": "Image sending for QQ bots: send local files, URLs, stickers or generated images, manage a sticker library, and call an Ark image model.",
+        "zh": "给 QQBot 加发图：发本地文件/网络图片/表情包/生成图，自带表情包库管理，可调火山方舟生图。"
+      },
+      "capabilities": [
+        "qq",
+        "image",
+        "sticker",
+        "tool",
+        "media"
+      ]
+    }
+  },
+  "meta": {
+    "title": "QQ 发图",
+    "description": "装上即多三个工具：image_send（本地/网络/表情包/生成图）、sticker_manage（表情包库增删改查）、image_generate（云端生图）。默认开启，需填 appId/appSecret；生图另填 gen.apiKey。"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "qq",
+    "qqbot",
+    "image",
+    "sticker",
+    "表情包",
+    "send-image",
+    "text-to-image",
+    "seedream",
+    "ark"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Quisperc/dsh-qq-instruction.git",
+    "directory": "packages/dsh-qq-image"
+  },
+  "homepage": "https://github.com/Quisperc/dsh-qq-instruction/tree/main/packages/dsh-qq-image",
+  "bugs": {
+    "url": "https://github.com/Quisperc/dsh-qq-instruction/issues"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/schemastery": "^3.18.5",
+    "dsh-qq-core": ">=0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
+}

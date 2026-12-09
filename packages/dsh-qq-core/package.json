@@ -1,0 +1,19 @@
+{
+  "name": "dsh-qq-core",
+  "version": "0.1.0",
+  "description": "QQ 官方协议的通用底座：token/上传/发媒体、peer 反查、限流下载。给 dsh-qq-share 与 dsh-qq-image 复用，不含业务。",
+  "author": "civer",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json",
+    "./transport": "./lib/transport.js",
+    "./peer": "./lib/peer.js",
+    "./media": "./lib/media.js",
+    "./hash": "./lib/hash.js"
+  },
+  "files": ["lib", "README.md"],
+  "engines": { "node": ">=22.6", "dsh": ">=0.2.2-rc.5 <0.3.0" },
+  "peerDependencies": { "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.3.0" }
+}

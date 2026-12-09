@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQ image sending",
+    "description": "Adds three tools: image_send (local file / URL / sticker / generated), sticker_manage (sticker library CRUD) and image_generate (cloud text-to-image). Enabled by default; needs appId/appSecret, plus gen.apiKey for image_generate."
+  }
+}

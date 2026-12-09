@@ -80,6 +80,10 @@ export const OPTIONAL_ALLOW = Object.freeze([
    * 放在 OPTIONAL：不装 share 插件时名单里多一个名字无害。
    */
   'share_post',
+  /** 发图（ADR-018）：本地/网络/表情包/生图，三条工具都由 dsh-qq-image 提供。 */
+  'image_send',
+  'sticker_manage',
+  'image_generate',
 ]);
 
 export const DEFAULT_ALLOW = Object.freeze([...CORE_ALLOW, ...OPTIONAL_ALLOW]);

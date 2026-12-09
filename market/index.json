@@ -28,6 +28,55 @@
   },
   "plugins": [
     {
+      "name": "dsh-qq-image",
+      "title": {
+        "en": "QQ image sending",
+        "zh": "QQ 发图"
+      },
+      "description": {
+        "en": "Adds three tools: image_send (local file / URL / sticker / generated), sticker_manage (sticker library CRUD) and image_generate (cloud text-to-image). Enabled by default; needs appId/appSecret, plus gen.apiKey for image_generate.",
+        "zh": "装上即多三个工具：image_send（本地/网络/表情包/生成图）、sticker_manage（表情包库增删改查）、image_generate（云端生图）。默认开启，需填 appId/appSecret；生图另填 gen.apiKey。"
+      },
+      "icon": "../packages/dsh-qq-image/icon.svg",
+      "author": "civer",
+      "homepage": "https://github.com/Quisperc/dsh-qq-instruction",
+      "repository": {
+        "url": "https://github.com/Quisperc/dsh-qq-instruction",
+        "directory": "packages/dsh-qq-image"
+      },
+      "metadata": {
+        "category": "qq",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "qq",
+          "qqbot",
+          "image",
+          "sticker",
+          "表情包",
+          "send-image",
+          "text-to-image",
+          "seedream",
+          "ark"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796831552,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "24bb514321a14a711e375b1cd9a673a692cf3f43",
+            "path": "packages/dsh-qq-image"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.3.0"
+          }
+        }
+      ]
+    },
+    {
       "name": "dsh-qq-share",
       "title": {
         "en": "QQ link sharing",
@@ -59,6 +108,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.1.3",
+          "publishTimestamp": 1796831552,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "24bb514321a14a711e375b1cd9a673a692cf3f43",
+            "path": "packages/dsh-qq-share"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.3.0"
+          }
+        },
         {
           "version": "0.1.2",
           "publishTimestamp": 1796496964,
@@ -137,11 +199,11 @@
       "versions": [
         {
           "version": "0.7.0",
-          "publishTimestamp": 1796496964,
+          "publishTimestamp": 1796831552,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "f0efd704707d6a63cd7dbdd8593904f61348d224",
+            "commit": "24bb514321a14a711e375b1cd9a673a692cf3f43",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -221,11 +283,11 @@
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1796496964,
+          "publishTimestamp": 1796831552,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "f0efd704707d6a63cd7dbdd8593904f61348d224",
+            "commit": "24bb514321a14a711e375b1cd9a673a692cf3f43",
             "path": "packages/dsh-qq-voice"
           },
           "engines": {
@@ -368,6 +430,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.19.1",
+          "publishTimestamp": 1796831552,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "24bb514321a14a711e375b1cd9a673a692cf3f43",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.19.0",
           "publishTimestamp": 1796496964,
