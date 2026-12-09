@@ -32,6 +32,11 @@ export const DEFAULT_CONFIG = Object.freeze({
   stickerDir: '/data/dsh/home/Documents/deepseek-harness/QQ_msg/stickers',
   stickerMaxFiles: 500,
   stickerMaxMB: 200,
+  send: Object.freeze({
+    // 模型可自主发图；这两个数是防刷屏的上限，不是"用量配额"
+    maxPerHour: 12,
+    cooldownSec: 15,
+  }),
   collect: Object.freeze({
     enabled: false,
     sourceDir: '/data/dsh/home/.dsh-qqbot/media',
@@ -78,6 +83,12 @@ export const Config = Schema.object({
     .description('表情包数量软上限。超了只在 list/stats 返回 warning，绝不静默删文件'),
   stickerMaxMB: Schema.number().default(DEFAULT_CONFIG.stickerMaxMB).volatile()
     .description('表情包总体积软上限（MB）。同样只 warning，不删'),
+  send: Schema.object({
+    maxPerHour: Schema.number().default(DEFAULT_CONFIG.send.maxPerHour).volatile()
+      .description('每个会话每小时最多发多少张图（防刷屏）。默认 12；0 或负数表示不限'),
+    cooldownSec: Schema.number().default(DEFAULT_CONFIG.send.cooldownSec).volatile()
+      .description('同一会话两条图片的最小间隔（秒）。默认 15；0 表示不限'),
+  }),
   collect: Schema.object({
     enabled: Schema.boolean().default(DEFAULT_CONFIG.collect.enabled).volatile()
       .description('自动收图开关：定时扫描 sourceDir，把新增图片收进表情包库（tag 含 auto）'),
@@ -184,6 +195,10 @@ export function readConfig(rawConfig) {
     stickerDir: str(plain.stickerDir, DEFAULT_CONFIG.stickerDir).trim() || DEFAULT_CONFIG.stickerDir,
     stickerMaxFiles: Math.floor(num(plain.stickerMaxFiles, DEFAULT_CONFIG.stickerMaxFiles, 1, 100000)),
     stickerMaxMB: num(plain.stickerMaxMB, DEFAULT_CONFIG.stickerMaxMB, 1, 10000),
+    send: {
+      maxPerHour: Math.floor(num(plain.send?.maxPerHour, DEFAULT_CONFIG.send.maxPerHour, 0, 1000)),
+      cooldownSec: Math.floor(num(plain.send?.cooldownSec, DEFAULT_CONFIG.send.cooldownSec, 0, 3600)),
+    },
     collect: {
       enabled: bool(collect.enabled, DEFAULT_CONFIG.collect.enabled),
       sourceDir: str(collect.sourceDir, DEFAULT_CONFIG.collect.sourceDir).trim() || DEFAULT_CONFIG.collect.sourceDir,

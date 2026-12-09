@@ -62,6 +62,19 @@
       },
       "versions": [
         {
+          "version": "0.3.0",
+          "publishTimestamp": 1796833245,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "95acdf7eb098eefbc5da3c220af34ecf83ebc77e",
+            "path": "packages/dsh-qq-image"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.3.0"
+          }
+        },
+        {
           "version": "0.2.2",
           "publishTimestamp": 1796832961,
           "source": {
@@ -136,11 +149,11 @@
       "versions": [
         {
           "version": "0.1.3",
-          "publishTimestamp": 1796832961,
+          "publishTimestamp": 1796833245,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "6ab9627cdc7af88b355e58fadbb040e6d33eb2e2",
+            "commit": "95acdf7eb098eefbc5da3c220af34ecf83ebc77e",
             "path": "packages/dsh-qq-share"
           },
           "engines": {
@@ -225,11 +238,11 @@
       "versions": [
         {
           "version": "0.7.0",
-          "publishTimestamp": 1796832961,
+          "publishTimestamp": 1796833245,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "6ab9627cdc7af88b355e58fadbb040e6d33eb2e2",
+            "commit": "95acdf7eb098eefbc5da3c220af34ecf83ebc77e",
             "path": "packages/dsh-qq-vault"
           },
           "engines": {
@@ -309,11 +322,11 @@
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1796832961,
+          "publishTimestamp": 1796833245,
           "source": {
             "type": "git",
             "url": "https://github.com/Quisperc/dsh-qq-instruction",
-            "commit": "6ab9627cdc7af88b355e58fadbb040e6d33eb2e2",
+            "commit": "95acdf7eb098eefbc5da3c220af34ecf83ebc77e",
             "path": "packages/dsh-qq-voice"
           },
           "engines": {
@@ -456,6 +469,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.19.2",
+          "publishTimestamp": 1796833245,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "95acdf7eb098eefbc5da3c220af34ecf83ebc77e",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.0-rc.2 <0.3.0"
+          }
+        },
         {
           "version": "0.19.1",
           "publishTimestamp": 1796832961,

@@ -170,3 +170,22 @@ test('未配置凭据 / 不在 QQ 会话：各自返回明确 reason', async () 
   assert.equal(r2.ok, false);
   assert.equal(r2.reason, 'not_a_qq_session');
 });
+
+test('节流：每小时上限与冷却都生效，且提示可读', async () => {
+  const { checkSendAllowed, resetThrottle } = await import('../lib/throttle.js');
+  resetThrottle();
+  const t0 = 1_000_000;
+  // 冷却 15 秒：连发两张，第二张被挡
+  assert.equal(checkSendAllowed('s1', { maxPerHour: 2, cooldownSec: 15 }, t0).ok, true);
+  const second = checkSendAllowed('s1', { maxPerHour: 2, cooldownSec: 15 }, t0 + 1000);
+  assert.equal(second.ok, false);
+  assert.equal(second.reason, 'cooldown');
+  // 等过冷却再发第二张，然后第三张撞小时上限
+  assert.equal(checkSendAllowed('s1', { maxPerHour: 2, cooldownSec: 15 }, t0 + 16_000).ok, true);
+  const third = checkSendAllowed('s1', { maxPerHour: 2, cooldownSec: 15 }, t0 + 40_000);
+  assert.equal(third.ok, false);
+  assert.equal(third.reason, 'rate_limited');
+  assert.match(third.message, /上限 2/);
+  // 另一个会话不受影响
+  assert.equal(checkSendAllowed('s2', { maxPerHour: 2, cooldownSec: 15 }, t0 + 40_000).ok, true);
+});

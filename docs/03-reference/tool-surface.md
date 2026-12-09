@@ -54,7 +54,7 @@ agent.session.header.agentPreset === 'qq'
 | **工作区读写** | `read` `write` `edit` `read_image` | `read_image` 用于主动打开工作区图片文件（QQ 收图由插件自己下载并交给模型，不靠它） |
 | **交互** | `ask_user_question` `todo_write` | 反问与记事 |
 | **分享解析** | `share_post` | 推文链接 → 正文/图片/视频并直接发到当前会话（ADR-017；全局工具，必须进 `allowTools`） |
-| **发图** | `image_send` `sticker_manage` `image_generate` | 本地/网络/表情包/方舟生图（ADR-018/019）；图片走自有 REST 上传，不受 `sendFile` 白名单限制。**收图也由模型决定**：`sticker_manage(action=collect)` 取媒体目录最新一张入库（自动扫描默认关） |
+| **发图** | `image_send` `sticker_manage` `image_generate` | 本地/网络/表情包/方舟生图（ADR-018/019）；图片走自有 REST 上传，不受 `sendFile` 白名单限制。**发图/生图/收图都由模型决定**（ADR-020：persona 显式授权 + `send.maxPerHour` 节流）：`sticker_manage(action=collect)` 取媒体目录最新一张入库（自动扫描默认关） |
 | **联网** | `web_search` `web_fetch` | 查梗/时效信息（2026-12-02 加回，ADR-016）。⚠️ 它们是 **scoped**（restrict 遮不到），但**必须写进 `allowTools`**——`guard` 是执行期白名单，不写就会「看得见、一调用被拒」 |
 | **记忆** | `memory_search` `memory_read` `memory_remember` `memory_update` `memory_project` `memory_find_similar` `memory_dream` `memory_home` | `meow-memory` 按工作区存放，群聊私聊共用一份 |
 

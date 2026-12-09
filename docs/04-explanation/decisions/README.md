@@ -29,6 +29,8 @@
 
 | [ADR-019](./ADR-019-collect-by-model.md) | 收表情包改为模型决定（`sticker_manage action=collect`），关闭自动扫描 | ✅ **有效** |
 
+| [ADR-020](./ADR-020-autonomous-image.md) | 让模型自主决定发不发图：persona 显式授权 + 插件层节流（12 张/小时、15 秒间隔） | ✅ **有效** |
+
 ---
 
 ## 版本状态（2026-12-02）

@@ -19,6 +19,8 @@ import path from 'node:path';
 
 import { createTransport, FILE_TYPE } from 'dsh-qq-core/transport';
 import { downloadWithLimit } from 'dsh-qq-core/media';
+
+import { checkSendAllowed } from '../throttle.js';
 import { resolvePeer as resolvePeerDefault } from 'dsh-qq-core/peer';
 
 import { hasCredentials, maxImageBytes } from '../config.js';
@@ -26,6 +28,13 @@ import { formatBytes, resolveSticker } from '../library.js';
 import { generateImage } from '../generators/ark.js';
 
 /** 工具名：与 README 一致。 */
+/** 从执行上下文里拿会话标识（不同宿主版本字段名不同，兜底 unknown）。 */
+function sessionKeyOf(exec) {
+  const candidates = [exec?.sessionId, exec?.agent?.session?.id, exec?.agent?.id, exec?.session?.id];
+  for (const c of candidates) if (typeof c === 'string' && c !== '') return c;
+  return 'unknown';
+}
+
 export const TOOL_NAME = 'image_send';
 
 /**
@@ -263,6 +272,15 @@ export function createSendTool(deps) {
       }
       if (parsed.kind === 'generated' && parsed.value === '') {
         return fail('missing_prompt', 'generated: 后面要跟生图提示词');
+      }
+
+      /**
+       * 防刷屏闸门：模型可以自主发图（persona 里已授权），所以这里必须有上限。
+       * 超限不抛错，返回可读的 rate_limited / cooldown，让模型自己决定等还是改口。
+       */
+      const gate = checkSendAllowed(sessionKeyOf(exec), cfg.send);
+      if (gate.ok !== true) {
+        return fail(gate.reason, gate.message);
       }
 
       if (!hasCredentials(cfg)) {
