@@ -33,7 +33,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   stickerMaxFiles: 500,
   stickerMaxMB: 200,
   collect: Object.freeze({
-    enabled: true,
+    enabled: false,
     sourceDir: '/data/dsh/home/.dsh-qqbot/media',
     cooldownSec: 10,
   }),

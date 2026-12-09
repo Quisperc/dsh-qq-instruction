@@ -166,3 +166,25 @@ test('sticker_manage 工具：add → 去重 → tag → list → stats → remo
   assert.equal(bad.ok, false);
   assert.equal(bad.reason, 'bad_action');
 });
+
+test('collect：取媒体目录最新图片入库，过期的收不到', async () => {
+  const { mkdtempSync, writeFileSync, utimesSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { newestImageIn } = await import('../lib/tools/sticker.js');
+  const media = mkdtempSync(join(tmpdir(), 'qqimg-media-'));
+  const old = join(media, 'old.png');
+  const fresh = join(media, 'fresh.png');
+  writeFileSync(old, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]));
+  writeFileSync(fresh, Buffer.from([0x89, 0x50, 0x4e, 0x47, 2]));
+  // 把 old 改成 1 小时前
+  const past = new Date(Date.now() - 3600_000);
+  utimesSync(old, past, past);
+
+  const hit = newestImageIn(media, 10 * 60 * 1000);
+  assert.equal(hit.path, fresh, '应收最新且未过期的那张');
+  // 删掉刚写的新图后，只剩一小时前那张 → 10 分钟窗口应返回 null
+  const { rmSync } = await import('node:fs');
+  rmSync(fresh, { force: true });
+  assert.equal(newestImageIn(media, 10 * 60 * 1000), null, '过期图片不该被收');
+});

@@ -27,6 +27,8 @@
 
 | [ADR-018](./ADR-018-image-plugin-and-core.md) | 抽 `dsh-qq-core`（transport/peer/media/hash）+ 新增 `dsh-qq-image`（本地/网络/表情包/生图） | ✅ **有效** |
 
+| [ADR-019](./ADR-019-collect-by-model.md) | 收表情包改为模型决定（`sticker_manage action=collect`），关闭自动扫描 | ✅ **有效** |
+
 ---
 
 ## 版本状态（2026-12-02）

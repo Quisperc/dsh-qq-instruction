@@ -16,6 +16,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 
 import { downloadWithLimit } from 'dsh-qq-core/media';
 
@@ -34,9 +35,28 @@ import {
 export const TOOL_NAME = 'sticker_manage';
 
 /** 工具描述：写清每个 action 干什么、什么时候用。 */
+/** 在目录里找最近 maxAgeMs 内修改的最新图片；没有返回 null。 */
+export function newestImageIn(dir, maxAgeMs) {
+  let entries = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+  const now = Date.now();
+  let best = null;
+  for (const e of entries) {
+    if (!e.isFile()) continue;
+    if (!/\.(jpe?g|png|gif|webp|bmp|avif)$/i.test(e.name)) continue;
+    const full = path.join(dir, e.name);
+    let st;
+    try { st = statSync(full); } catch { continue; }
+    if (now - st.mtimeMs > maxAgeMs) continue;
+    if (best === null || st.mtimeMs > best.mtimeMs) best = { path: full, mtimeMs: st.mtimeMs };
+  }
+  return best;
+}
+
 export const TOOL_DESCRIPTION = [
   '管理 QQ 表情包库（图片文件 + index.json 索引）。',
   '当需要查看/收藏/整理表情包时调用：list=看看库里有什么（可按 tag 筛选）；add=把本地文件或网络图片收进库里（sha256 自动去重）；tag=给某张图加标签（累加去重）；remove=删掉一张；stats=看总数与占用。',
+  'action=collect 表示「把当前会话刚收到的图收进库」——不用给 path：取 QQ 媒体目录里最新的一张（可传 maxAgeMinutes 限制时效，默认 10 分钟）。',
   'image_send 的 `sticker:<名字或标签>` 就是从这个库里取图。',
   '体积软上限只警告、不自动删（warning 字段）；去重按字节 sha256，同图重复 add 返回 duplicate:true。',
   '失败时返回 {ok:false, reason, message}。',
@@ -202,6 +222,43 @@ export function createStickerTool(deps) {
           };
         }
 
+        if (action === 'collect') {
+          /**
+           * 模型决定「这张值得收」时调用：取当前会话媒体目录里最新的一张图。
+           *
+           * 为什么不让模型传 path：官方插件把入站图片落成 `<hash>_<ts>_<rand>.jpg`，
+           * 模型在消息里能看到路径，但转述路径容易错；直接取"最新的那张"更稳，
+           * 并用 maxAgeMinutes 防止把十分钟前的旧图当成刚收到的收进来。
+           */
+          const sourceDir = cfg.collect?.sourceDir;
+          if (typeof sourceDir !== 'string' || sourceDir === '') {
+            return fail('bad_config', 'collect 需要 collect.sourceDir（QQ 媒体目录）');
+          }
+          const maxAgeMinutes = Number.isFinite(args?.maxAgeMinutes)
+            ? Math.max(1, Math.min(1440, Math.floor(args.maxAgeMinutes)))
+            : 10;
+          const newest = newestImageIn(sourceDir, maxAgeMinutes * 60 * 1000);
+          if (newest === null) {
+            return fail('no_recent_image', `\${sourceDir} 里最近 \${maxAgeMinutes} 分钟没有新图片`);
+          }
+          const bytes = readFileSync(newest.path);
+          const name = typeof args?.name === 'string' ? args.name.trim() : '';
+          const tags = stringArray(args?.tags);
+          const added = addImage({ dir, bytes, name, tags: tags.length > 0 ? tags : ['collected'] });
+          if (added.ok !== true) return fail(added.reason, added.message);
+          const stats = libraryStats(dir);
+          const warning = limitsWarning(cfg, stats);
+          return {
+            ok: true,
+            duplicate: added.duplicate,
+            name: added.name,
+            bytes: added.bytes,
+            tags: added.tags,
+            from: newest.path,
+            ...(warning === '' ? {} : { warning }),
+          };
+        }
+
         if (action === 'tag') {
           const name = typeof args?.name === 'string' ? args.name.trim() : '';
           const tags = stringArray(args?.tags);
@@ -232,7 +289,7 @@ export function createStickerTool(deps) {
           };
         }
 
-        return fail('bad_action', `不支持的动作「${action}」：只能是 list / add / tag / remove / stats`);
+        return fail('bad_action', `不支持的动作「${action}」：只能是 list / add / collect / tag / remove / stats`);
       } catch (error) {
         deps.logger?.warn?.(`[dsh-qq-image] sticker_manage 失败：${describe(error)}`);
         return fail('failed', `表情包操作失败：${describe(error)}`);

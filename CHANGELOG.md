@@ -4,6 +4,17 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.7.1] - 2026-12-10（收表情包改为模型决定）
+
+### Changed — dsh-qq-image 0.2.0
+- **自动收图默认关闭**（`collect.enabled=false`）：轮询会把群里任何图都收进来，无判断力
+- `sticker_manage` 新增 **`action=collect`**：取媒体目录里最新一张入库，可传 `maxAgeMinutes`（默认 10，防收旧图）与 `tags`
+- 收图变成模型决策：看到值得收的图 → 自己调 `collect`；也可用 `add` + 媒体路径
+
+### Added
+- 单测：`newestImageIn` 命中/过期两条（image 24 项全过）
+- **ADR-019** + tool-surface 补说明
+
 ## [2.7.0] - 2026-12-09（抽 dsh-qq-core + 新增 dsh-qq-image：发图/图库/生图）
 
 ### Added — `packages/dsh-qq-core` 0.1.0
