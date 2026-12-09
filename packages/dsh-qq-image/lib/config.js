@@ -43,6 +43,8 @@ export const DEFAULT_CONFIG = Object.freeze({
     model: 'doubao-seedream-4-0-20260415',
     apiKey: '',
     size: '1024x1024',
+    // 出图比普通请求慢得多（实测 40–70s），必须单独给预算，否则会被全局 timeoutMs(25s) 掐断
+    timeoutMs: 120000,
   }),
 });
 
@@ -94,6 +96,8 @@ export const Config = Schema.object({
     apiKey: secretString('生图 API Key（火山方舟 Bearer token）。留空 = image_generate 返回 missing_credentials'),
     size: Schema.string().default(DEFAULT_CONFIG.gen.size).volatile()
       .description('默认生成尺寸，如 1024x1024；工具参数里的 size 可覆盖'),
+    timeoutMs: Schema.number().default(DEFAULT_CONFIG.gen.timeoutMs).volatile()
+      .description('生图超时（毫秒），默认 120000。出图是慢请求，别用全局 timeoutMs 掐它'),
   }),
 });
 
@@ -191,6 +195,8 @@ export function readConfig(rawConfig) {
       model: str(gen.model, DEFAULT_CONFIG.gen.model).trim() || DEFAULT_CONFIG.gen.model,
       apiKey: str(gen.apiKey, '').trim(),
       size: str(gen.size, DEFAULT_CONFIG.gen.size).trim() || DEFAULT_CONFIG.gen.size,
+      // 出图预算：默认 120s；允许用 gen.timeoutMs 覆盖，但下限 5s 防止被填成 0 后立刻超时
+      timeoutMs: Math.floor(num(gen.timeoutMs, DEFAULT_CONFIG.gen.timeoutMs, 5000, 600000)),
     },
   };
 }

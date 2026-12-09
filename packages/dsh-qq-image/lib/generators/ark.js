@@ -88,9 +88,16 @@ export async function generateImage(cfg, request, options = {}) {
     ? options.fetchImpl
     : (...args) => globalThis.fetch(...args);
   const download = typeof options.downloadImpl === 'function' ? options.downloadImpl : downloadWithLimit;
-  const timeoutMs = Number.isFinite(cfg?.timeoutMs) && cfg.timeoutMs > 0 ? cfg.timeoutMs : 25000;
+  /**
+   * 超时预算：出图是慢请求（实测 40–70s），必须单独给预算。
+   * 之前这里错用了全局 timeoutMs(25s) → 请求被 abort → 模型看到 bad_response，
+   * 于是对用户说「我没有发图功能」（2026-12-10 真机事故）。
+   */
+  const budget = Number.isFinite(request?.timeoutMs) && request.timeoutMs > 0 ? request.timeoutMs
+    : (Number.isFinite(cfg?.gen?.timeoutMs) && cfg.gen.timeoutMs > 0 ? cfg.gen.timeoutMs
+      : (Number.isFinite(cfg?.timeoutMs) && cfg.timeoutMs > 0 ? cfg.timeoutMs : 120000));
 
-  const signals = [AbortSignal.timeout(timeoutMs)];
+  const signals = [AbortSignal.timeout(budget)];
   if (request?.signal !== undefined && request.signal !== null) signals.push(request.signal);
   const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any(signals) : signals[0];
 
@@ -112,7 +119,19 @@ export async function generateImage(cfg, request, options = {}) {
       signal,
     });
   } catch (error) {
-    return { ok: false, reason: 'http_error', message: `生图请求失败：${describe(error)}` };
+    /**
+     * 超时单独归类：2026-12-10 真机事故里，25s 预算掐断了 40–70s 的出图请求，
+     * 结果报成 `bad_response`（"不是合法 JSON"），模型据此对用户说"我没有发图功能"。
+     * 错误归类不准确会直接变成错误的能力判断，所以这里必须显式区分超时。
+     */
+    const timedOut = error?.name === 'AbortError' || error?.name === 'TimeoutError';
+    return {
+      ok: false,
+      reason: timedOut ? 'timeout' : 'http_error',
+      message: timedOut
+        ? `生图超时：${Math.round(budget / 1000)} 秒内没拿到结果（出图通常 40–70 秒，可调大 gen.timeoutMs）`
+        : `生图请求失败：${describe(error)}`,
+    };
   }
 
   if (response === null || response === undefined || response.ok !== true) {
@@ -154,7 +173,7 @@ export async function generateImage(cfg, request, options = {}) {
 
   if (typeof first.url === 'string' && first.url !== '') {
     const maxBytes = Math.max(1, Math.floor((cfg?.maxImageMB ?? 10) * 1024 * 1024));
-    const got = await download(first.url, maxBytes, { timeoutMs, signal, fetchImpl: options.fetchImpl });
+    const got = await download(first.url, maxBytes, { timeoutMs: budget, signal, fetchImpl: options.fetchImpl });
     if (got?.ok !== true) {
       return got?.reason === 'too_large'
         ? { ok: false, reason: 'too_large', message: got.message ?? '生成的图片超过体积上限' }

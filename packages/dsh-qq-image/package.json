@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-image",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "给 QQBot 加发图能力：image_send 发本地/网络/表情包/生成图，sticker_manage 管理表情包库，image_generate 调云端生图。",
   "icon": "icon.svg",
   "author": "civer",

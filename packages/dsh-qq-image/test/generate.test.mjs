@@ -130,3 +130,17 @@ test('体积：生成的图超过 maxImageMB → too_large，不发送', async (
   assert.equal(result.reason, 'too_large');
   assert.equal(s.transport.calls.upload.length, 0);
 });
+
+test('超时归类为 timeout 而不是 bad_response（错误归类会影响模型的能力判断）', async () => {
+  const { generateImage } = await import('../lib/generators/ark.js');
+  const timeoutErr = new Error('aborted');
+  timeoutErr.name = 'TimeoutError';
+  const out = await generateImage(
+    { gen: { provider: 'ark', apiKey: 'k', baseUrl: 'https://x', model: 'm', size: '1024x1024', timeoutMs: 5000 } },
+    { prompt: '猫' },
+    { fetchImpl: async () => { throw timeoutErr; } },
+  );
+  assert.equal(out.ok, false);
+  assert.equal(out.reason, 'timeout');
+  assert.match(out.message, /生图超时/);
+});

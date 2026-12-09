@@ -4,6 +4,15 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.7.2] - 2026-12-10（修「Bot 说自己不会画图」——生图超时）
+
+### Fixed — dsh-qq-image 0.2.2
+- **现象**：用户让画图，鱼回「我没有发图/生图功能」。会话日志里 `image_generate` 其实被调用了，返回 `{ok:false, reason:"bad_response", message:"生图响应不是合法 JSON：请求超时或被取消"}`
+- **根因**：生成器错用**全局** `timeoutMs`（25s）当出图预算；实测出图 22–70s → 请求被 abort → 被归类成「响应不是合法 JSON」，模型据此判断「我没有这个能力」
+- **修法**：① 配置新增 `gen.timeoutMs`（默认 **120000**，下限 5s）并归一；② 生成器优先用 `request.timeoutMs → gen.timeoutMs → cfg.timeoutMs`；③ **超时单独归类为 `timeout`**，文案说明「出图通常 40–70 秒，可调大 gen.timeoutMs」
+- 测试：新增超时归类断言（image 25 项全过）
+- 真机复测：用 readConfig 的 120s 预算出图成功（22.2s / 182KB）
+
 ## [2.7.1] - 2026-12-10（收表情包改为模型决定）
 
 ### Changed — dsh-qq-image 0.2.0
