@@ -9,7 +9,7 @@
 |---|---|---|
 | 官方通道 | `@tencent-connect/dsh-qqbot@0.5.6` | 收发消息、会话映射、媒体、语音发送、OpenID 准入 |
 | 协议连接器 | `@tencent-connect/qqbot-connector@1.2.0` | peer 依赖，随上一条自动装 |
-| 通用底座 | `dsh-qq-core@0.1.1` | QQ REST/媒体下载/peer 反查，被 `share` 与 `image` 复用（无插件条目） |
+| 通用底座 | `dsh-qq-core@0.1.2` | QQ REST/媒体下载/peer 反查，被 `share` 与 `image` 复用（无插件条目）；REST 走 `api.bot.qq.com` |
 | preset 与工具面 | `dsh-qq-whale@0.21.0` | 提供 preset `qq`、人设卡、工具面收窄、会话归组 |
 | 分享解析 | `dsh-qq-share@0.1.4` | 推文链接 → 正文/图片/视频，原生媒体流发到当前 QQ 会话 |
 | 发图 | `dsh-qq-image@0.3.1` | `image_send` / `sticker_manage` / `image_generate` |

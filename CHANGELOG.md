@@ -4,6 +4,26 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.11.0] - 2026-12-17（REST 统一到 api.bot.qq.com + 旧文档归档整理）
+
+### Changed
+- **dsh-qq-core 0.1.2**：`API_BASE` 与 `TOKEN_URL` 统一迁到 `https://api.bot.qq.com`
+  （官方插件 0.5.6 / SDK 1.1.0 同域；旧 `api.sgroup.qq.com`、`bots.qq.com` 仍可通但属遗留域）
+- `dsh-qq-share` 的 transport 单测 URL 断言同步到新域（无运行时逻辑改动）
+
+### Docs
+- 根 `README.md`、`CONTRIBUTING.md`、`TODO.md` 按官方 QQBot 协议与当前版本重写（旧版仍可从 git 历史查看）
+- 旧 OneBot 时期文档移入 [`docs/99-archive/`](./docs/99-archive/README.md)：
+  旧 README/CONTRIBUTING/TODO、`02-how-to` 三篇、`capability-report`、`feature-matrix`、`memory-model`；
+  原路径保留跳转页，历史 ADR/persona 链接不断
+- `docs/README.md` 重排；版本基线 core 0.1.2；补充 REST 统一域说明；`CONVENTIONS.md` 更新 Git 远端与测试基线
+- 非自研 QQBot 插件只作现状记录、不纳入维护与 TODO；发图/生图/语音合成等留后续实际使用再确认
+
+### Verification
+- `npm test` 全过：whale 80（79 pass / 1 skip）/ vault 100（94 / 6 skip）/ voice 81 / share 75 / image 26
+- `verify:official` 15/15
+- 待推送后复核：GitHub Pages 自动构建与 `market/index.json`；详情见 OPERATIONS §11
+
 ## [2.10.0] - 2026-12-17（DSH 0.3.0-rc.3 升级后真机验收 + 工具面收窄加固）
 
 ### Changed — dsh-qq-whale 0.21.0

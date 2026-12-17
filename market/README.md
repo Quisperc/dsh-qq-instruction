@@ -2,20 +2,23 @@
 
 这个目录只放**一个东西**：`index.json` —— DSH「插件市场」读的索引文件（format 1）。
 
-**当前状态（2026-11-14 已上线）**：
+**当前状态（2026-12-17 核对）**：
 
 | 项 | 值 |
 |---|---|
 | 仓库 | `https://github.com/Quisperc/dsh-qq-instruction`（公开） |
 | 索引 URL | `https://quisperc.github.io/dsh-qq-instruction/market/index.json` |
-| 托管方式 | GitHub Pages（从 `main` 分支的 `/market` 目录发布） |
-| 已收录 | `dsh-qq-whale 0.14.0` · `dsh-qq-vault 0.5.0` |
+| 托管方式 | GitHub Pages（**`main` 分支 `/` 根目录，legacy 自动构建**；push 后自动发布） |
+| 已收录 | `dsh-qq-whale 0.21.0` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.2`（`dsh-qq-core` 是共享库、不是插件条目，不在索引里） |
 
-用户把索引 URL 加进 DSH 之后，才能在「设置 → 插件 → 发现」里搜到本仓库的两个插件：
+用户把索引 URL 加进 DSH 之后，才能在「设置 → 插件 → 发现」里搜到本仓库的插件：
 
 | 插件 | 一句话 |
 |---|---|
 | `dsh-qq-whale` | 给 QQ 会话提供受限 Agent preset（`id: qq`）+ 工具面收窄 |
+| `dsh-qq-share` | 推文链接 → 正文/图片/视频原生媒体 |
+| `dsh-qq-image` | 发图、表情包库、云端生图 |
+| `dsh-qq-voice` | TTS 合成并落盘（发送交 `qqbot_send_file`） |
 | `dsh-qq-vault` | 设置页「QQBot 备份」：**逐配置项**多选导出/导入（配置、人设、记忆） |
 
 ---
@@ -81,13 +84,13 @@ node scripts/make-market-index.mjs --repo … --commit <sha> --timestamp 1763000
 | 顺序 | 读什么 | 说明 |
 |---|---|---|
 | 1 | 包 `locale/<语言>.json` 里 `meta.detail` 指向的 Markdown 文件 | 想用单独的长文时用它；按语言回退到英文 |
-| 2 | 包里没有 `meta.detail` → **读包根 `README.md`** | **本仓库两个包都用这条** |
+| 2 | 包里没有 `meta.detail` → **读包根 `README.md`** | **本仓库五个插件包都用这条** |
 
 所以：
 
 - **改进详情页 = 改包 README**（不需要重新生成索引，也不需要发版——但改了要 commit + push，市场读的是仓库里的版本）；
 - 详情页里的**图片**由市场自己的接口代理转发（`plugin-manager` 的 detail-file 路由），相对路径以文档所在目录为基准；
-- 当前两个包的 `locale/*.json` **没有** `meta.detail`，即详情页 = README。如果要给市场单独写一份「商品页」而与开发文档分开，才需要往 locale 的 `meta` 里加 `"detail": "DETAIL.md"`。
+- 当前五个插件包的 `locale/*.json` **没有** `meta.detail`（详情页 = README）。如果要给市场单独写一份「商品页」而与开发文档分开，才需要往 locale 的 `meta` 里加 `"detail": "DETAIL.md"`。
 
 **详情页质量自查**（改 README 时对着看）：
 
@@ -144,7 +147,7 @@ raw 的 `Content-Type` 与缓存策略由 GitHub 决定，偶尔会拿到旧内�
 git+<url>.git#<40位commit>&path:/packages/dsh-qq-whale
 ```
 
-单仓库多子包就是靠末尾的 `path:` 支持的，所以**不要把两个包拆成两个仓库**。
+单仓库多子包就是靠末尾的 `path:` 支持的，所以**不要把插件包拆成多个仓库**。
 
 ---
 
@@ -152,9 +155,9 @@ git+<url>.git#<40位commit>&path:/packages/dsh-qq-whale
 
 索引是**静态快照**，不会自动跟着仓库变。流程：
 
-1. 改代码，跑测试：`npm test`（根目录，两个包一起）+ `node scripts/verify-live.mjs`（真机 15 项）
-2. 两个包的 `package.json` **升 version**，并在各自 `CHANGELOG.md` 记一条
-3. commit 并推送（**记住这个 commit**——它必须包含新版本的包）
+1. 改代码，跑测试：`npm test`（根目录，五个包一起）+ `npm run verify:official` + `node scripts/verify-live.mjs`（真机 15 项，1Panel 部署需带代理令牌）
+2. 改动的插件包在 `package.json` **升 version**，并在各自 `CHANGELOG.md` 记一条
+3. commit 并推送（**记住这个 commit**——它必须包含新版本的包；GitHub Pages 会在 push 后自动构建）
 4. `node scripts/make-market-index.mjs --repo https://github.com/Quisperc/dsh-qq-instruction --write`
    —— 校验通过后 `market/index.json` 里就出现了新版本
    （想固定可复现：加 `--commit $(git rev-parse HEAD) --timestamp $(git log -1 --format=%ct)`）
@@ -166,7 +169,7 @@ git+<url>.git#<40位commit>&path:/packages/dsh-qq-whale
 > **同一个版本号不能出现两次**（校验器会拒）；升了 version 但忘了重新生成索引，用户就看不到更新。
 >
 > **索引保留历史版本**：生成器会读旧索引、把往期版本原样保留（同名版本以本次为准）。
-> 所以发 0.15.0 之后，0.14.0 仍然可装——用户需要回滚时直接选旧版本。
+> 所以发 0.21.0 之后，0.20.0 仍然可装——用户需要回滚时直接选旧版本。
 
 ---
 
@@ -177,7 +180,7 @@ git+<url>.git#<40位commit>&path:/packages/dsh-qq-whale
 - [x] 公开仓库（已迁到 GitHub 公开：`github.com/Quisperc/dsh-qq-instruction`，可匿名 clone）
 - [ ] 每个包：`license`（MIT）+ `LICENSE` 文件、`author`、`repository`（含 `directory`）、`homepage`、`bugs`
 - [ ] 每个包根有 `icon.svg`（≤256 KiB，SVG/PNG/JPEG/WebP）或 `<包名>/icon` 导出
-- [ ] `engines.dsh` 是**合法 SemVer range**（现在是 `>=0.2.0-rc.2 <0.3.0`），不能写 `workspace:`
+- [ ] `engines.dsh` 是**合法 SemVer range**（现在是 `>=0.2.2-rc.5 <0.4.0`），不能写 `workspace:`
 - [ ] 设置页显示名：`locale/{en,zh}.json` 的 `meta.title` / `meta.description`（中英都要）
 - [ ] `dsh.catalog`（category / summary / capabilities）—— 市场详情页与分类筛选读它
 - [ ] 能通过 `npm pack --dry-run`：`files` 里要有 `lib`、`cordis.patch.yml`、`README.md`、`CHANGELOG.md`、`LICENSE`、`icon.svg`、`locale`

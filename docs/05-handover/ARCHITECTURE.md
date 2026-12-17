@@ -1,6 +1,6 @@
 # QQBot 架构说明（写给完全不懂的人）
 
-> 适用环境：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · `@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.2`
+> 适用环境：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · `@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + `dsh-qq-core 0.1.2` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.2`
 > 最后核对：**2026-12-17**（NapCat/OneBot 已完全移除，当前走**官方 QQ Bot 协议**；旧栈冻结在 tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)；DSH 0.3 适配见 [ADR-021](../04-explanation/decisions/ADR-021-dsh-0-3-upgrade.md)）
 > 读者：第一次接手这台机器的人／Agent。**读完这篇再动手**；操作细节在 [`OPERATIONS.md`](./OPERATIONS.md)。
 
@@ -57,7 +57,7 @@
 | **QQ 开放平台** | — | 消息投递、@ 判定、权限与审核、语音自带 ASR | 不跑任何我们的代码 |
 | **`@tencent-connect/dsh-qqbot`**（官方插件） | `0.5.6`（peer：`@tencent-connect/qqbot-connector@1.2.0`） | 连平台、收发消息、语音转文本、下载图片/文件、发语音/文件/图片、OpenID 白名单与配对码 | 不管人格、不管工具收窄、不往 DSH 的工作区分组注册会话 |
 | **`dsh-qq-whale`**（自研） | `0.21.0` | 提供 preset `qq`；承载人设卡（preset 的 `persona.prefix`，约 4.9k 字）；把工具面收窄到 **22 项**（scoped 缺项只告警 + 全局 `deny`，缺工具不再跳过）；新会话自动归入 `QQ_msg` 工作区 | 不管收发、不做 TTS、不改别的插件配置 |
-| **`dsh-qq-core`**（自研） | `0.1.1` | QQ REST/媒体下载/peer 反查的通用底座，被 `share` 与 `image` 复用；自身不注册工具、没有插件条目 | 不含业务、不含配置 |
+| **`dsh-qq-core`**（自研） | `0.1.2` | QQ REST/媒体下载/peer 反查的通用底座，被 `share` 与 `image` 复用；REST/token 走 `api.bot.qq.com`；自身不注册工具、没有插件条目 | 不含业务、不含配置 |
 | **`dsh-qq-share`**（自研） | `0.1.4` | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 不管别的域名/平台（provider 可扩展） |
 | **`dsh-qq-image`**（自研） | `0.3.1` | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图；发送节流 | 不自动扫描收图（默认关，由模型 `collect`） |
 | **`dsh-qq-voice`**（自研） | `0.5.1` | TTS 合成：文本 → WAV 落盘 `QQ_msg/voice-out/` → 返回路径；**不发送** | 不直接发消息（发送交 `qqbot_send_file`） |

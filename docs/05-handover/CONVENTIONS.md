@@ -1,7 +1,7 @@
 # 开发规范（CONVENTIONS）
 
-> 适用：`github.com/Quisperc/dsh-qq-instruction`（公开）及其本机工作副本 · 插件范本 `packages/dsh-qq-whale`（v0.14.0）
-> 最后核对：2026-11-14 · 与仓库根 `CONTRIBUTING.md` 冲突时，以仓库为准并在本节记录差异
+> 适用：`github.com/Quisperc/dsh-qq-instruction`（公开）及其本机工作副本 · 插件范本 `packages/dsh-qq-whale`（0.21.0）
+> 最后核对：2026-12-17 · 与仓库根 `CONTRIBUTING.md` 冲突时，以 05-handover 现行文档为准并在本节记录差异
 > 读者：下一个改这个仓库的 Agent。**改任何东西之前先读第 1、2 节。**
 
 ---
@@ -15,7 +15,7 @@
 
 | # | 动作 | 命令 / 说明 |
 |---|---|---|
-| 1 | 拉取 | `git -C <工作副本> fetch origin main` |
+| 1 | 拉取 | `git -C <工作副本> fetch gh main`（GitHub；本机 `origin` 是 CNB 镜像） |
 | 2 | 读 diff | `git diff --stat <旧HEAD> FETCH_HEAD`，再 `git diff <旧HEAD> FETCH_HEAD -- <关键文件>` |
 | 3 | 对齐 | `git reset --hard FETCH_HEAD`（**先做第 2 节检查**） |
 | 4 | 改 | 在工作副本里改；改插件包 = 改线上（软链自动跟随） |
@@ -23,7 +23,7 @@
 | 6 | 提交 | 本地 `git commit`（本机无全局身份，见 2.3） |
 | 7 | 生效 | `plugin_manager set_bundle` 关→开；需要冷启动验证才重启容器 |
 | 8 | 验证 | `cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?` → `0` |
-| 9 | 推送 | `git push origin main`（公开仓库，无需凭据；历史若被重写过需 `--force-with-lease`） |
+| 9 | 推送 | `GITHUB_TOKEN=… CNB_TOKEN=… bash scripts/push-all.sh`（GitHub + CNB；令牌只用环境变量；历史被重写过加 `--force`） |
 
 ### 1.2 分支与提交
 
@@ -174,7 +174,7 @@ for t in test/*.mjs; do node --test "$t"; done
 
 约定：
 
-- 文件名 `*.test.mjs`，放包的 `test/` 下；基线（2026-11-14 实跑，whale v0.14.0）：`activate` 5 + `agent-guard` 13 + `client-contract` 10 + `config` 13 + `package-meta` 8 + `preset` 10 = 59 通过；新增测试同样必须全绿，以实际运行为准。
+- 文件名 `*.test.mjs`，放包的 `test/` 下；基线（2026-12-17 实跑）：whale 80（79 pass / 1 skip）、vault 100（94 / 6 skip，live 默认 skip）、voice 81、share 75、image 26；新增测试同样必须全绿，以实际运行为准。
 - **改动必须新增或更新契约测试**；只改文档可豁免。
 - 测“激活态”要用**复刻宿主守卫的假 ctx**（见 `test/activate.test.mjs`），纯函数测试测不到 `provide` / `restrict` 这类宿主契约。
 - 沙箱里跑测试前，先给包目录建依赖软链（Node ESM **不认** `NODE_PATH`）：

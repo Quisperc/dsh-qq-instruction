@@ -9,7 +9,7 @@
 |---|---|---|---|
 | `@tencent-connect/dsh-qqbot` | 0.5.6 | QQ 收发、会话映射、媒体下载、语音发送、OpenID 准入 | 工具面、人格 |
 | `dsh-qq-whale` | 0.21.0 | preset `qq`、人设卡（`persona.prefix`）、工具面收窄、会话自动归组 | 收发、TTS |
-| `dsh-qq-core` | 0.1.1 | QQ REST / 媒体下载 / peer 反查的共享底座（被 `share` 与 `image` 复用，无插件条目） | 业务、工具、配置 |
+| `dsh-qq-core` | 0.1.2 | QQ REST / 媒体下载 / peer 反查的共享底座（被 `share` 与 `image` 复用，无插件条目）；REST/token 统一 `api.bot.qq.com` | 业务、工具、配置 |
 | `dsh-qq-share` | 0.1.4 | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 其他平台（provider 可扩展） |
 | `dsh-qq-image` | 0.3.1 | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图 | 自动扫描收图（默认关） |
 | `dsh-qq-voice` | 0.5.1 | TTS 合成并落盘，返回文件路径 | **发送**（那是 `qqbot_send_file` 的事） |
@@ -41,7 +41,7 @@
 
 旧栈整体冻结在 git tag **`napcat-final`**，仅作考古，不要再装。
 
-## 4. 本机其他 profile 插件（2026-12-17 晚核对）
+## 4. 本机其他 profile 插件（非维护范围，仅现状记录；2026-12-17 晚核对）
 
 | 插件 | 版本 | 状态 | 备注 |
 |---|---|---|---|

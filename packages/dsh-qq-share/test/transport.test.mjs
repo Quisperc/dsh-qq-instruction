@@ -34,7 +34,7 @@ test('markdown 请求体是 {msg_type:2, markdown:{content}}，路径按 c2c', a
 
   assert.equal(result.messageId, 'MSG_1');
   const call = fetchImpl.calls[1];
-  assert.equal(call.url, 'https://api.sgroup.qq.com/v2/users/C0D9D9A1/messages');
+  assert.equal(call.url, 'https://api.bot.qq.com/v2/users/C0D9D9A1/messages');
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.headers.authorization, 'QQBot tok-1');
   assert.equal(call.init.headers['content-type'], 'application/json');
@@ -46,7 +46,7 @@ test('群聊路径是 /v2/groups/{openid}/messages', async () => {
   const fetchImpl = backend();
   const transport = createTransport({ fetchImpl });
   await transport.sendMarkdown(CFG, GROUP, 'hi');
-  assert.equal(fetchImpl.calls[1].url, 'https://api.sgroup.qq.com/v2/groups/6E6EC68B/messages');
+  assert.equal(fetchImpl.calls[1].url, 'https://api.bot.qq.com/v2/groups/6E6EC68B/messages');
   assert.equal(messagePath(GROUP), '/v2/groups/6E6EC68B/messages');
   assert.equal(filesPath(GROUP), '/v2/groups/6E6EC68B/files');
 });
@@ -59,7 +59,7 @@ test('上传图片：file_type=1、srv_send_msg=false、file_data 是 base64', a
 
   assert.equal(fileInfo, 'FI_IMG');
   const call = fetchImpl.calls[1];
-  assert.equal(call.url, 'https://api.sgroup.qq.com/v2/users/C0D9D9A1/files');
+  assert.equal(call.url, 'https://api.bot.qq.com/v2/users/C0D9D9A1/files');
   assert.deepEqual(call.body, {
     file_type: 1,
     file_data: bytes.toString('base64'),

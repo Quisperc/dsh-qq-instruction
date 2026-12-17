@@ -1,6 +1,6 @@
 # 运维手册（OPERATIONS）
 
-> 适用环境：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.2`
+> 适用环境：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + `dsh-qq-core 0.1.2` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.2`
 > 最后核对：**2026-12-17**（官方 QQ Bot 协议；旧 NapCat/OneBot 栈已彻底移除，只剩 git tag `napcat-final` 作考古，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）· 每条结论都可用文中命令复验
 > 读者：下一个接手这台机器的 Agent / 运维同学。**先读完第 1 节再动手。**
 > 架构与数据流看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)，本文只管「怎么操作、怎么排障」。
@@ -24,7 +24,7 @@
 | `python3` | **不存在（只有 node）** | `which python3` → 空 |
 | Node | `v24.24.0` | `node -v` |
 | QQ 通道 | 官方插件 `@tencent-connect/dsh-qqbot 0.5.6`（peer：`@tencent-connect/qqbot-connector 1.2.0`） | `dsh --profile web --dump-config \| grep -A6 "id: im-qqbot"` |
-| QQ 上游 | **QQ 开放平台** `api.bot.qq.com`（出站 WebSocket，无需公网 IP） | 见 §5.8 的连接检查 |
+| QQ 上游 | **QQ 开放平台** `api.bot.qq.com`（WebSocket + REST + token 统一域；旧 `api.sgroup.qq.com` / `bots.qq.com` 仍通但属遗留；出站连接无需公网 IP） | 见 §5.8 的连接检查 |
 | 机器人身份 | `appId` + `appSecret`（q.qq.com「开发设置」，Secret 只显示一次） | profile 的 `- id: im-qqbot` 段 |
 | 会话 id 形态 | `session-<uuid>`（**没有** `qqbot-` 前缀） | `ls /data/dsh/sessions/…QQ_msg--/` |
 | QQ 工作区 | `/data/dsh/home/Documents/deepseek-harness/QQ_msg` | `ls` |
@@ -371,7 +371,7 @@ cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?      # 改之前
 
 ## 8. 紧急静音 / 成本 / 指令速查
 
-> 本节由 `docs/02-how-to/operate.md` 的独有内容并入（2026-11-14），并按当前实现校正。
+> 本节由 `docs/02-how-to/operate.md`（已归档到 [`docs/99-archive/02-how-to/operate.md`](../99-archive/02-how-to/operate.md)）的独有内容并入（2026-11-14），并按当前实现校正。
 
 ### 8.1 紧急静音（按生效速度排序）
 
@@ -477,7 +477,7 @@ meow-memory  ──> 独立（工作区记忆库）
 - DSH 实际升到 `0.3.0-rc.3`；自研六包 active。`verify:official` 15/15。
 - **官方插件首启漏注册 `qqbot_send_file`**：0.5.5/0.5.6 都只 `inject ['agents']`，DSH 0.3 启动时 `tools` 晚于 `agents` 就绪时会静默跳过工具注册 → QQ 会话工具面 51 项（whale 0.20.0 因缺核心工具整轮跳过 restrict）。处理：重载 `@tencent-connect/dsh-qqbot`；whale 0.21.0 起缺项也照常收窄（只剩 21 项）。这是上游问题，每次重启后仍可能复现。
 - **具名路由鉴权**：DSH 0.3 下 `webServer.register` 不写 `auth` 默认 `required`；无凭据访问 `/dsh-qq-vault/*` 实测 401，1Panel 代理令牌（`x-1panel-dsh-token`）或浏览器会话 Cookie 才能访问。`scripts/verify-live.mjs` 已支持代理令牌；真机 15/15。
-- **第三方插件**：`dshmarket 1.73.6`、`dsh-relay 0.5.0`、`dsh-workspace-gate 0.1.1` 被 0.3 兼容预检禁用；用户决定 **dshmarket 等成熟后再更新**（1.88.4 于 2026-12-17T07:00Z 发布，24h 保护期到 2026-12-18T07:00Z）。`dsh-cost-meter 1.9.119` 可用；`pnpm-workspace.yaml` 里重复的 `dsh-cost-meter` 排除规则已合并。
+- **第三方插件（非自研，不在本仓库维护，仅记录现状）**：`dshmarket 1.73.6`、`dsh-relay 0.5.0`、`dsh-workspace-gate 0.1.1` 被 0.3 兼容预检禁用；用户决定 **dshmarket 等成熟后再更新**（1.88.4 于 2026-12-17T07:00Z 发布，24h 保护期到 2026-12-18T07:00Z）。`dsh-cost-meter 1.9.119` 可用；`pnpm-workspace.yaml` 里重复的 `dsh-cost-meter` 排除规则已合并。
 - 升级前：备份 `cordis.patch.yml`。用户明确「只更新自研插件」，第三方插件与官方插件均未在本次调整中改动代码。
 
 **当前没有任何 node_modules 补丁。** 用户明确否决打补丁（「我不希望通过补丁去调整」），历史补丁已完整还原并从仓库删除。
@@ -492,8 +492,8 @@ meow-memory  ──> 独立（工作区记忆库）
 |---|---|
 | 仓库 | `https://github.com/Quisperc/dsh-qq-instruction`（**公开**，clone 不需要令牌） |
 | 插件市场索引 | `https://quisperc.github.io/dsh-qq-instruction/market/index.json` |
-| 索引托管 | GitHub Pages（`main` 分支 `/` 根目录，Pages 直接服务整个仓库） |
-| 已收录版本 | `dsh-qq-whale 0.21.0` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.2`（索引随本地提交重新生成后生效） |
+| 索引托管 | GitHub Pages（`main` 分支 `/` 根目录，legacy 自动构建；push 后自动发布，发现页自动更新） |
+| 已收录版本 | `dsh-qq-whale 0.21.0` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.2`（`dsh-qq-core` 是库、不进索引） |
 | 安装 spec 形状 | `git+https://github.com/Quisperc/dsh-qq-instruction.git#<commit>&path:/packages/<包名>` |
 
 > 历史说明：仓库原先托管在私有 CNB（`cnb.cool/civer/…`，需令牌克隆）。**现在已不再需要连 CNB**，

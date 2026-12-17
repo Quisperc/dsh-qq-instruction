@@ -2,6 +2,17 @@
 
 本文件只记**这个包**的变化。仓库级变更见根目录 `CHANGELOG.md`。
 
+## [0.1.2] - 2026-12-17
+
+QQ 开放平台统一域名：REST 与 token 端点迁移到 `https://api.bot.qq.com`。
+
+### Changed
+
+- `API_BASE`：`https://api.sgroup.qq.com` → `https://api.bot.qq.com`
+- `TOKEN_URL`：`https://bots.qq.com/app/getAppAccessToken` → `https://api.bot.qq.com/app/getAppAccessToken`
+  （与官方插件 0.5.6 / SDK 1.1.0 一致；旧 `api.sgroup.qq.com` 仍可通，但属遗留域）
+- `dsh-qq-share` 的 transport 单测 URL 断言同步；`dsh-qq-image` 无 URL 断言需要改
+
 ## [0.1.1] - 2026-12-17
 
 适配 DSH `0.3.0-rc.2`。

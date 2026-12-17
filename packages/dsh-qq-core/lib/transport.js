@@ -13,16 +13,20 @@
  *   这条路上没有外网 URL，不受 40034141 限制，也不依赖任何图床。
  *
  * 凭据与 token：
- *   `POST https://bots.qq.com/app/getAppAccessToken` body `{appId, clientSecret}` →
+ *   `POST https://api.bot.qq.com/app/getAppAccessToken` body `{appId, clientSecret}` →
  *   `{access_token, expires_in}`。缓存到 `expires_in-120s`；接口回 401 时强制重取一次
  *   （token 被平台提前失效是常态，不能只靠过期时间）。
+ *
+ * 域名（2026-08-10 起 QQ 开放平台统一域名）：
+ *   生产/沙箱统一 https://api.bot.qq.com；旧的 api.sgroup.qq.com 仍可通，但已是遗留域。
+ *   与官方插件 @tencent-connect/dsh-qqbot 0.5.6（SDK 1.1.0）保持一致。
  */
 
 /** 换 token 的地址。 */
-export const TOKEN_URL = 'https://bots.qq.com/app/getAppAccessToken';
+export const TOKEN_URL = 'https://api.bot.qq.com/app/getAppAccessToken';
 
 /** 开放平台 API 根。 */
-export const API_BASE = 'https://api.sgroup.qq.com';
+export const API_BASE = 'https://api.bot.qq.com';
 
 /** `file_type`：1=图片 2=视频 3=语音 4=文件。首次上线只做 1 和 2。 */
 export const FILE_TYPE = Object.freeze({ image: 1, video: 2, voice: 3, file: 4 });

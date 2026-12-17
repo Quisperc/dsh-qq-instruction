@@ -45,7 +45,7 @@
 | `lib/index.js` | `export const name` / `inject`（**用到的服务必须声明**）/ `Config` / `apply`；资源注册一律 `ctx.effect(() => …)` |
 | `lib/client/settings.js` | 有设置页时：注入 `plugins.bundle.config`（key = 包名），用 `ctx.configForms.get(entryId)` |
 | `locale/{en,zh}.json` | `meta.title` + `meta.description`（**中英都要**）；详情页缺 `meta.detail` 时回退包 README |
-| `docs/DETAIL.md`（**建议项**） | 想要带图详情页时加：`meta.detail` 指 `docs/DETAIL.md`（zh 指 `docs/DETAIL.zh.md`），文档**恰好一行** 一张 `preview.svg` 引用（示例格式：图片语法一行、图 640×300、不含文字），图 `640×300` 且不含文字；规格与合规判定见 [PLUGIN-SPEC-COMPLIANCE](../03-reference/PLUGIN-SPEC-COMPLIANCE.md) |
+| `docs/DETAIL.md`（**建议项**） | 想要带图详情页时加：`meta.detail` 指 `docs/DETAIL.md`（zh 指 `docs/DETAIL.zh.md`），文档**恰好一行** 一张 `preview.svg` 引用（示例格式：图片语法一行、图 640×300、不含文字），图 `640×300` 且不含文字；旧版合规快照见 [PLUGIN-SPEC-COMPLIANCE（归档）](../99-archive/03-reference/PLUGIN-SPEC-COMPLIANCE-2026-11-15.md) |
 | `icon.svg` | 矢量、≤256 KiB、含 `viewBox`；顶层 `icon` 字段优先于 `./icon` 导出 |
 | `test/package-meta.test.mjs` | 锁元信息完整性、exports 指向真实文件、files 清单、图标、locale、无 lockfile |
 | 装到 profile | 软链 + `dependencies` + `dsh.profile.bundles` **三步**，且**包目录里建 `node_modules` 软链**指向 profile（软链挂载按真实路径解析，缺了工具不注册） |
@@ -215,7 +215,7 @@
 | 插件 | 版本 | 能力 | ADR |
 |---|---|---|---|
 | `dsh-qq-whale` | 0.21.0 | 注册 `preset-qq`（人设卡进 `persona.prefix`）；工具面收窄（scoped 缺项只告警 + 全局 `deny`，白名单 22 项，fail-closed）；新会话自动归组；设置页两项；DSH 0.3 的工具注册表 API 与 `applyPatch` 适配；`tools/change` 常驻重算与权限层 v2 | 010 / 015 / 021 / 022 |
-| `dsh-qq-core` | 0.1.1 | 通用底座：transport / media / peer / hash；被 `share` 与 `image` 复用，无插件条目 | 018 |
+| `dsh-qq-core` | 0.1.2 | 通用底座：transport / media / peer / hash；REST/token 统一 `api.bot.qq.com`；被 `share` 与 `image` 复用，无插件条目 | 018 |
 | `dsh-qq-share` | 0.1.4 | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 017 |
 | `dsh-qq-image` | 0.3.1 | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图；发送节流 | 018 / 019 / 020 |
 | `dsh-qq-vault` | 0.7.2 | 设置页逐项导出/导入（`im-qqbot` / `whale` / `voice` 配置 + 人格卡）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
