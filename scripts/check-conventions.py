@@ -117,6 +117,10 @@ def check_docs_registered(problems: list[str]) -> None:
     for md in sorted(DOCS.rglob("*.md")):
         if md.name == "README.md" or md.parent.name == "decisions":
             continue
+        if "99-archive" in md.parts:
+            continue
+        if "已归档：" in md.read_text(encoding="utf-8"):
+            continue
         rel = md.relative_to(DOCS).as_posix()
         if rel not in index_text:
             problems.append(f"§2 文档未注册进 docs/README.md：{rel}")

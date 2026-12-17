@@ -18,6 +18,7 @@
   原路径保留跳转页，历史 ADR/persona 链接不断
 - `docs/README.md` 重排；版本基线 core 0.1.2；补充 REST 统一域说明；`CONVENTIONS.md` 更新 Git 远端与测试基线
 - 非自研 QQBot 插件只作现状记录、不纳入维护与 TODO；发图/生图/语音合成等留后续实际使用再确认
+- `scripts/check-links.py` / `check-conventions.py` 跳过 `docs/99-archive/` 与归档跳转页（归档文档允许旧链接失效）
 
 ### Verification
 - `npm test` 全过：whale 80（79 pass / 1 skip）/ vault 100（94 / 6 skip）/ voice 81 / share 75 / image 26

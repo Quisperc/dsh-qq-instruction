@@ -29,6 +29,8 @@ def main() -> int:
     for md in sorted(ROOT.rglob("*.md")):
         if "node_modules" in md.parts:
             continue
+        if "99-archive" in md.parts:
+            continue
         total_files += 1
         text = md.read_text(encoding="utf-8")
         for m in LINK_RE.finditer(text):
