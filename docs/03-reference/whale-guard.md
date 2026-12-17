@@ -1,7 +1,7 @@
 # whale-guard：QQ 会话的工具面守门机制
 
-> 截至 **2026-12-17**，宿主 DSH `0.3.0-rc.2`，插件 `dsh-qq-whale 0.20.0`。
-> DSH 0.3 的工具注册表 API 变化（`definitions()` → `getAll(scope)`）与 `tool-fs.applyPatch` 默认值变化，见 [ADR-021](../04-explanation/decisions/ADR-021-dsh-0-3-upgrade.md)。
+> 截至 **2026-12-17**，宿主 DSH `0.3.0-rc.3`，插件 `dsh-qq-whale 0.21.0`。
+> DSH 0.3 的工具注册表 API 变化（`definitions()` → `getAll(scope)`）与 `tool-fs.applyPatch` 默认值变化，见 [ADR-021](../04-explanation/decisions/ADR-021-dsh-0-3-upgrade.md)；缺工具不再跳过收窄见 [ADR-022](../04-explanation/decisions/ADR-022-fail-closed-tool-surface.md)。
 > 本文写给**接手的人**：它为什么存在、怎么工作、出了事从哪查。
 > 设计决策的来龙去脉不在这里重复，见 [ADR-010](../04-explanation/decisions/ADR-010-restricted-preset-for-qq.md)、[ADR-012](../04-explanation/decisions/ADR-012-whale-preset-only.md)、[ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)。
 
@@ -42,21 +42,22 @@
 └──────┬───────┘
        │
        ├─ isQqAgent?  (session.header.agentPreset === 'qq')
-       │     ├─ 是 ──► guardAgent()：装 guard + hideNow + 归组   ✓
+       │     ├─ 是 ──► guardAgent()：装 guard + 立即尝试收窄 + 归组   ✓
        │     └─ 否 ──► 挂一个【一次性 agent/pre-step】再认一次
        │                 │
-       │                 ├─ 认出来了 ──► guardAgent({ hideNow:true }) + 解绑
+       │                 ├─ 认出来了 ──► guardAgent() + 解绑
        │                 └─ 还是不是 ──► 解绑，不留钩子
        │
-       └─ 插件重载时另有 retrofit：对 agents.list() 里所有 QQ agent 直接 guardAgent({hideNow:true})
+       └─ 插件重载时另有 retrofit：对 agents.list() 里所有 QQ agent 直接 guardAgent()（立即收窄）
 ```
 
 **为什么要「再认一次」**：会话**恢复**时，`agent/created` 触发的那一刻 `session.header` 还没恢复完，
 `agentPreset` 是空的——直接判会判成「不是 QQ 会话」，于是守卫、收窄、归组全都不装。
 2026-12-02 的现象就是：消息进来后工具面还是 47 项，重载插件后靠 retrofit 才认出。
 
-**`hideNow` 是干什么的**：如果是在 `pre-step` 里才认出会话，本轮的工具清单已经组好在路上，
-只挂订阅要等**下一轮**才生效。`hideNow` 当场 `restrict` 一次，把这一轮也救回来。
+**为什么识别到就立刻收窄**：`agent/pre-step` 发生在本步 `tools.resolve()` 之后，只靠 pre-step 要等**下一轮**才生效。
+所以 `agent/created`、pre-step 识别、插件重载 retrofit 都会立刻尝试一次 `restrict`，把这一轮也救回来；
+之后由 `tools/change` 与 pre-step 兜底校正（ADR-022）。
 
 > 判「是不是 QQ 会话」的正确字段：`agent.session.header.agentPreset`。
 > **不是** `session.meta`（读它永远是 `undefined`，守卫会静默不装）。
@@ -72,7 +73,7 @@
 | 挡不住 | schema 仍可见（模型看得见、点了才被拒） | **scoped 注册遮不掉**（见下） |
 | 失败表现 | 工具返回「QQ 场景：工具 X 不可用」 | 未生效时模型仍看得到全部工具 |
 | 依赖 | `agent.ctx.get('tools').guard` | `agent.ctx.get('tools').restrict` |
-| 生效时机 | 装上即生效 | `created` 立即一次 + 每个 `pre-step` 校正 |
+| 生效时机 | 装上即生效 | 识别到会话立即一次 + 常驻 `tools/change` + 每个 `pre-step` 校正 |
 
 ### 4.1 `restrict` 的官方语义（最容易搞错的地方）
 
@@ -88,11 +89,12 @@ DSH 的 `tools` 服务契约原文：
 
 | 层 | 谁负责 | 怎么做 |
 |---|---|---|
-| scoped（8 个） | preset 的 `plugins` 列表 | 代码只**校验**：缺了就报「preset 配置错误」，不去遮 |
+| scoped（8 个） | preset 的 `plugins` 列表 | 代码只**检查**：缺了报 warn（`missingCore`），**不阻断**收窄（ADR-022） |
 | 全局（14 个允许） | 本插件 | `deny = 全部全局工具 − 白名单允许项`（实测包含 `terminal_*`、`gh_*`、`pr_*`、`ralph`、`session_*`、`create_worktree`、`workspace_gate`、`team_task_*` 等） |
 
 **为什么用 `deny` 而不是 `allow`**：`allow` 会校验「名单里的名字是否存在」，某个插件没装就整轮抛错；
-`deny` 只针对**真实存在**的全局名字，插件缺失自然不影响。这一条同时解决了「卸载 voice 后收窄整体失效」。
+`deny` 只针对**真实存在**的全局名字，插件缺失自然不影响。这一条同时解决了「卸载 voice 后收窄整体失效」，
+也让官方插件启动漏注册 `qqbot_send_file` 时**仍然能收窄**（2026-12-17 实测：旧逻辑会暴露 51 项，新逻辑最多 21 项）。
 
 ---
 
@@ -100,11 +102,12 @@ DSH 的 `tools` 服务契约原文：
 
 | 层 | 数量 | 内容 | 缺了怎么办 |
 |---|---|---|---|
-| `CORE_ALLOW` | 15 | `qqbot_send_file` + 6 个 scoped（`read`/`write`/`edit`/`read_image`/`ask_user_question`/`todo_write`）+ 8 个 `memory_*` | **拒绝动手**，warn 报「preset 缺少 N 项核心工具」——宁可不动，也不把工具面削成残废 |
-| `OPTIONAL_ALLOW` | 7 | `qq_voice`、`web_search`、`web_fetch`、`share_post`、`image_send`、`sticker_manage`、`image_generate` | **自动剔除并告警**，收窄照常生效（对应插件缺失时降级） |
+| `CORE_ALLOW` | 15 | `qqbot_send_file` + 6 个 scoped（`read`/`write`/`edit`/`read_image`/`ask_user_question`/`todo_write`）+ 8 个 `memory_*` | **只告警**（`missingCore`）；收窄照常生效，按当前实际全局工具面 deny |
+| `OPTIONAL_ALLOW` | 7 | `qq_voice`、`web_search`、`web_fetch`、`share_post`、`image_send`、`sticker_manage`、`image_generate` | **自动降级**；缺项不进入 `deny`，收窄照常生效 |
 
-设计意图：**保护不能因为某个可选插件缺席就整体失效**。
-2026-12-02 之前是「一项缺失就整体跳过」，结果卸载 voice 会让收窄静默失效三天。
+设计意图：**保护不能因为某个插件/工具缺席就整体失效**。
+2026-12-02 之前是「一项缺失就整体跳过」，结果卸载 voice 会让收窄静默失效三天；
+2026-12-17 官方插件漏注册 `qqbot_send_file` 又触发了同一模式（且把工具面放大到 51 项），因此改成缺项只告警（ADR-022）。
 
 白名单定义在 `lib/config.js`，可运行时通过配置 `allowTools` 覆盖（volatile，改完下一条消息生效）。
 
@@ -121,8 +124,11 @@ guard 装在 **`agent.ctx`** 上（属于会话），disposer 同时存进**插�
 ### 6.2 热更新（配置改了要立刻生效）
 
 - 配置**每次现读**，绝不在安装时快照（agent 长期存活，快照等于与配置脱钩）；
-- `pre-step` 里算「名单指纹」（`signatureOf`），**变了才动手**，且**先撤旧 restrict 层再装新层**（避免层层叠加）；
-- 插件重载时对存量 agent 跑 retrofit，直接 `hideNow`，不用等用户发消息。
+- `pre-step` 和 `tools/change` 都算「白名单 + deny」指纹，**变了才动手**，且**先撤旧 restrict 层再装新层**（避免层层叠加）；
+- `tools.restrict()` 自己也会触发 `tools/change`，用 `busy` 防重入；
+- 权限层指纹带 `LAYER_VERSION`（当前 2），实现语义变化后热重载会拆旧层重装；
+- 插件卸载时清空存量 agent 的层指纹，重载后会重新安装 guard（修复「guard 已撤但指纹一致，`guardAgent` 提前返回」）；
+- 插件重载时对存量 agent 跑 retrofit，立即收窄，不用等用户发消息。
 
 ### 6.3 卸载顺序（错了会让 QQ 通道瘫痪）
 
@@ -149,10 +155,10 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 | # | 检查 | 判据 |
 |---|---|---|
 | 1 | **是不是读错了事件** | `request/header` **只在 header 变化时追加**，旧的不代表现在。看最新一条 |
-| 2 | **restrict 是不是用错视图校验** | 校验必须用 `getAll(agent)`（会话全集；旧版本是 `definitions(agent)`）；不传 scope 的 `getAll()` 是全局视图，会误报「工具没注册」 |
-| 3 | **preset 是否缺核心工具** | warn 里出现「preset 缺少 N 项核心工具」→ 检查 preset 的 `plugins` 是否有 `tool-fs`/`tool-ask-user`/`tool-todo` |
+| 2 | **工具清单是不是读错了视图** | 可见集合必须用 `getAll(agent)`（旧版本 `definitions(agent)`）；不传 scope 的 `getAll()` 是全局视图，用来算 deny |
+| 3 | **核心工具是否缺失** | warn 里出现「核心工具缺失 N 项（…）」→ 看 `missingCore`：缺 scoped 检查 preset 的 `plugins`；缺 `qqbot_send_file` 重载官方 qqbot 插件；**此时收窄仍在生效**，不是跳过理由 |
 | 4 | **deny 名单是不是空了** | 白名单把全局工具全包含了 → `deny.length === 0`，属正常但不该发生 |
-| 5 | **会话是不是刚创建的** | `created` 时有 `hideNow`，理论上立即生效；若在 `pre-step` 才认出，本轮可能来不及，下一轮必生效 |
+| 5 | **会话是不是刚创建的** | created 时已立即尝试收窄；若当时 `restrict` 还不能用，`tools/change` / 下一轮 pre-step 会补上 |
 
 ### 7.2 会话没归进 QQ_msg 工作区
 
@@ -179,7 +185,7 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 
 | 文件 | 管什么 | 关键符号 |
 |---|---|---|
-| `packages/dsh-qq-whale/lib/agent-guard.js` | 识别、guard、restrict、热更新 | `isQqAgent`、`installGuard`、`hideTools`、`hideToolsAtFirstStep`、`installAgentGuard`、`signatureOf` |
+| `packages/dsh-qq-whale/lib/agent-guard.js` | 识别、guard、restrict、热更新 | `isQqAgent`、`installGuard`、`planHide`、`hideTools`、`hideToolsAtFirstStep`、`installAgentGuard`、`signatureOf`、`LAYER_VERSION` |
 | `packages/dsh-qq-whale/lib/workspace-group.js` | 会话归组 | `attachSessionToWorkspace` |
 | `packages/dsh-qq-whale/lib/config.js` | 白名单与配置 | `CORE_ALLOW`、`OPTIONAL_ALLOW`、`DEFAULT_ALLOW`、`MODES`、`PRESET_ID`、`readConfig`、`wantsHide` |
 | `packages/dsh-qq-whale/cordis.patch.yml` | preset `qq` 的插件清单 | 决定 8 个 scoped 工具 |
@@ -194,6 +200,7 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 | `workspaceRegistry` 未在 `inject` 声明 | 归组走可选降级；精简宿主（无该服务）时归组不生效，但不影响其它功能 |
 | scoped 工具的动态增删 | preset 是会话创建时锁定的，改 preset 只影响**新会话**（DSH 语义，不是本插件的限制） |
 | guard 对并发调用的行为 | 未单独压测；按 DSH 的 `checkGuards` 语义是逐次同步判断 |
+| 官方插件启动漏注册 `qqbot_send_file` | 上游问题（0.5.5/0.5.6 只 `inject ['agents']`）；whale 不再因此跳过收窄，但该工具本身要重载官方插件才回来 |
 
 ---
 
@@ -246,7 +253,7 @@ QQ 消息进来
 agents.create/resume(preset=qq)  ──►  agent/created
    │                                      │
    │                                      ├─ isQqAgent(header.agentPreset==='qq')?
-   │                                      │      ├─ 是 → guardAgent(hideNow)
+   │                                      │      ├─ 是 → guardAgent()（立即收窄）
    │                                      │      └─ 否 → 挂一次性 agent/pre-step 再认
    │                                      │
    │                                      ▼

@@ -3,6 +3,27 @@
 > 只记本包。仓库级变更见仓库根 [`CHANGELOG.md`](../../CHANGELOG.md)。
 > 格式参考 Keep a Changelog；版本遵循 SemVer。
 
+## [0.21.0] - 2026-12-17
+
+适配 DSH `0.3.0-rc.3` 真机验收：工具面收窄改为 **fail-closed**，缺工具不再整体跳过。
+
+### Changed
+
+- **缺项只告警，不再放弃收窄**：`hideTools` 不再因 `CORE_ALLOW` 缺项返回失败；始终按当前实际全局工具面算 `deny`，缺失项通过 `missingCore` 上报。
+  2026-12-17 官方 `dsh-qqbot` 首启漏注册 `qqbot_send_file` 时，旧逻辑让 `restrict` 整轮跳过，QQ 会话可见工具从 22 项膨胀到 51 项（执行期仍被 guard 拦住，但 schema 泄漏）。
+- **`tools/change` 常驻监听**：`hideToolsAtFirstStep` 同时挂 `agent/pre-step` 与 `tools/change`，工具注册/注销后即时重算；指纹包含「白名单 + deny 集合」，`restrict()` 自己触发的 `tools/change` 用 busy 防重入。
+- **识别到 QQ 会话立即尝试收窄**：`agent/created` 与插件重载 retrofit 都立刻 `hideTools`，不再等首个 `pre-step`（`pre-step` 发生在本步 `tools.resolve()` 之后，赶不上本步）。
+- **权限层 v2 + 卸载失效**：层指纹带 `LAYER_VERSION = 2`；插件卸载时清空存量 agent 的层指纹（并清掉已撤 guard 的 disposer），避免「卸载后 guard 已撤、重载时指纹相同而不再重装 guard」。
+- 规则：`CORE_ALLOW` 仅用于诊断（缺项 warn），继续收窄；`OPTIONAL_ALLOW` 仍自动降级。
+
+### Tests
+
+- 缺官方工具时仍收窄（`missingCore` 含 `qqbot_send_file`、仍 deny 其他全局工具）
+- 核心工具缺失时仍收窄（只 warn）
+- `tools/change` 持续跟随清单变化；`restrict` 自己触发 `tools/change` 不重入
+- `agent/created` 已可收窄时立即收窄
+- 插件卸载后重载会重新安装 guard
+
 ## [0.20.0] - 2026-12-17
 
 适配 DSH `0.3.0-rc.2`。

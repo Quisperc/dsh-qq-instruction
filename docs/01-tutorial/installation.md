@@ -7,14 +7,14 @@
 
 | 组件 | 包 | 作用 |
 |---|---|---|
-| 官方通道 | `@tencent-connect/dsh-qqbot@0.5.5` | 收发消息、会话映射、媒体、语音发送、OpenID 准入 |
+| 官方通道 | `@tencent-connect/dsh-qqbot@0.5.6` | 收发消息、会话映射、媒体、语音发送、OpenID 准入 |
 | 协议连接器 | `@tencent-connect/qqbot-connector@1.2.0` | peer 依赖，随上一条自动装 |
 | 通用底座 | `dsh-qq-core@0.1.1` | QQ REST/媒体下载/peer 反查，被 `share` 与 `image` 复用（无插件条目） |
-| preset 与工具面 | `dsh-qq-whale@0.20.0` | 提供 preset `qq`、人设卡、工具面收窄、会话归组 |
+| preset 与工具面 | `dsh-qq-whale@0.21.0` | 提供 preset `qq`、人设卡、工具面收窄、会话归组 |
 | 分享解析 | `dsh-qq-share@0.1.4` | 推文链接 → 正文/图片/视频，原生媒体流发到当前 QQ 会话 |
 | 发图 | `dsh-qq-image@0.3.1` | `image_send` / `sticker_manage` / `image_generate` |
 | 语音合成 | `dsh-qq-voice@0.5.1` | 只做 TTS 合成落盘（发送交给官方插件） |
-| 备份 | `dsh-qq-vault@0.7.1` | 逐项备份/恢复（配置 + 人格卡） |
+| 备份 | `dsh-qq-vault@0.7.2` | 逐项备份/恢复（配置 + 人格卡） |
 
 ```bash
 dsh plugin --profile web add @tencent-connect/dsh-qqbot
@@ -94,7 +94,7 @@ dsh plugin --profile web disable dsh-qq-whale && dsh plugin --profile web enable
 |---|---|---|
 | 配置能组合 | `dsh --profile web --dump-config` | exit 0、**零警告** |
 | 插件都活着 | GUI → 插件，或 `plugin_list` | 五个自研插件 `active`（core 是共享库，不是插件条目） |
-| 连上了 | `ss -tnp \| grep 443` 对端含 `api.sgroup.qq.com` | ESTABLISHED |
+| 连上了 | `ss -tnp \| grep 443` 对端含 `api.bot.qq.com` | ESTABLISHED |
 | 入站通了 | 私聊一句 | 有回复，且 `sessions/--…QQ_msg--/session-<uuid>/` 出现 |
 | preset 生效 | 会话日志首行 `agentPreset: "qq"` | 是 |
 | 工具面收窄 | 会话日志 `request/header` 的工具数 | **16** |

@@ -17,11 +17,18 @@ import zlib from 'node:zlib';
 
 const LIVE = process.env.VAULT_LIVE === '1';
 const BASE = process.env.VAULT_BASE ?? 'http://127.0.0.1:3080';
+/**
+ * DSH 0.3 起具名路由默认要宿主鉴权。本机 1Panel 用 `x-1panel-dsh-token` 放行；
+ * 从 ONEPANEL_DSH_PROXY_TOKEN 或 VAULT_TOKEN 取，不打印。
+ */
+const PROXY_TOKEN = process.env.VAULT_TOKEN ?? process.env.ONEPANEL_DSH_PROXY_TOKEN ?? '';
 
 function httpRequest(url, options = {}) {
   const target = new URL(url);
+  const headers = { ...(options.headers ?? {}) };
+  if (PROXY_TOKEN !== '' && headers['x-1panel-dsh-token'] === undefined) headers['x-1panel-dsh-token'] = PROXY_TOKEN;
   return new Promise((resolve, reject) => {
-    const req = request(target, { method: options.method ?? 'GET', headers: options.headers ?? {} }, (res) => {
+    const req = request(target, { method: options.method ?? 'GET', headers }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));

@@ -12,7 +12,7 @@
 | 查字段、查参数、查结论 | `03-reference/` | ✅ 现行（历史项已标注） |
 | 想知道为什么这么设计 | `04-explanation/` | ✅ 解释层，不含操作 |
 
-**版本基线（2026-12-17）**：DSH `0.3.0-rc.2`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · 官方 QQ Bot 协议 `@tencent-connect/dsh-qqbot 0.5.5` · `dsh-qq-whale 0.20.0` · `dsh-qq-core 0.1.1` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.1`。
+**版本基线（2026-12-17）**：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · 官方 QQ Bot 协议 `@tencent-connect/dsh-qqbot 0.5.6` · `dsh-qq-whale 0.21.0` · `dsh-qq-core 0.1.1` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.2` · `meow-memory 0.35.x`。
 读到与这行不符的版本号，以这行为准。旧的 NapCat/OneBot 通道**已彻底移除**，只留在 git tag `napcat-final` 里（决策见 [ADR-014](./04-explanation/decisions/ADR-014-official-qqbot.md)）。
 
 **状态标记**：✅ 现行 · 📖 参考 · 🕚 历史（内容作废，仅保留链接或考古价值）

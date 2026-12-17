@@ -52,9 +52,9 @@
 | 市场 | 放到 `packages/` 下即被 `scripts/make-market-index.mjs` **自动扫描**；新 `category` 要先在 `CATEGORY_DECLARATIONS`（`scripts/make-market-index.mjs:43`）声明 |
 | 文档 | `docs/03-reference/plugin-inventory.md` 加行；`docs/05-handover/ARCHITECTURE.md` 部件表加行；根 `README.md` 状态表 |
 
-**验收**：`npm --prefix packages/<name> test` 全过 → `node scripts/make-market-index.mjs --repo …`（dry-run 自校验）→ `node scripts/verify-live.mjs` 15 项。
+**验收**：`npm --prefix packages/<name> test` 全过 → `node scripts/make-market-index.mjs --repo …`（dry-run 自校验）→ `node scripts/verify-live.mjs` 15 项（1Panel 部署需带 `x-1panel-dsh-token`，见 OPERATIONS §5.8.0）。
 
-> ⚠️ 根 `npm test` 目前只聚合 `test:whale` + `test:vault`（`package.json` 的 `scripts.test`）；**新包要自己跑 `npm --prefix packages/<name> test`**，或顺手把新包加进聚合脚本。
+> ⚠️ 根 `npm test` 已聚合 `test:whale` + `test:vault` + `test:voice` + `test:share` + `test:image`（`package.json` 的 `scripts.test`）；**新包要自己跑 `npm --prefix packages/<name> test`**，或顺手把新包加进聚合脚本。
 
 **坑**：`.gitignore` 要用 `packages/*/node_modules`（**不带斜杠**），否则软链会被提交、GitHub Pages 构建直接失败。
 
@@ -214,11 +214,11 @@
 
 | 插件 | 版本 | 能力 | ADR |
 |---|---|---|---|
-| `dsh-qq-whale` | 0.20.0 | 注册 `preset-qq`（人设卡进 `persona.prefix`）；工具面收窄（scoped 校验 + 全局 `deny`，白名单 22 项）；新会话自动归组；设置页两项；DSH 0.3 的工具注册表 API 与 `applyPatch` 适配 | 010 / 015 / 021 |
+| `dsh-qq-whale` | 0.21.0 | 注册 `preset-qq`（人设卡进 `persona.prefix`）；工具面收窄（scoped 缺项只告警 + 全局 `deny`，白名单 22 项，fail-closed）；新会话自动归组；设置页两项；DSH 0.3 的工具注册表 API 与 `applyPatch` 适配；`tools/change` 常驻重算与权限层 v2 | 010 / 015 / 021 / 022 |
 | `dsh-qq-core` | 0.1.1 | 通用底座：transport / media / peer / hash；被 `share` 与 `image` 复用，无插件条目 | 018 |
 | `dsh-qq-share` | 0.1.4 | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 017 |
 | `dsh-qq-image` | 0.3.1 | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图；发送节流 | 018 / 019 / 020 |
-| `dsh-qq-vault` | 0.7.1 | 设置页逐项导出/导入（`im-qqbot` / `whale` / `voice` 配置 + 人格卡）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
+| `dsh-qq-vault` | 0.7.2 | 设置页逐项导出/导入（`im-qqbot` / `whale` / `voice` 配置 + 人格卡）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
 | `dsh-qq-voice` | 0.5.1 | `qq_voice` 工具：**只做 TTS 合成并落盘**返回 path，发送交 `qqbot_send_file`；音色/seed/style 由模型自决；6 条/时 + 冷却 | 013 / 014 |
 
-**外部依赖**：`@tencent-connect/dsh-qqbot 0.5.5`（官方协议，自带 STT 与 `sendVoice`；DSH 官方 SenseVoice 未使用）。
+**外部依赖**：`@tencent-connect/dsh-qqbot 0.5.6`（官方协议，自带 STT 与 `sendVoice`；DSH 官方 SenseVoice 未使用）。

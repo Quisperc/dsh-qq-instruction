@@ -1,6 +1,6 @@
 # QQ 会话的工具面（tool surface）
 
-> 截至 **2026-12-17**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.20.0` + DSH `0.3.0-rc.2`。
+> 截至 **2026-12-17**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + DSH `0.3.0-rc.3`。
 > 本文回答一个问题：**QQ 群/私聊里，那条鱼能用哪些工具？看得见与用得了有什么区别？**
 
 > 🕚 **旧版说明（NapCat/OneBot 时代）已作废**：`qqbot`/`qq_draw`/`qq_sticker`/`qq_voice`/`qq_history`/`qq_websearch` 等工具随旧插件一起移除。若在别处看到 25 项白名单，那是历史记录。
@@ -24,13 +24,13 @@
 | 机制 | 谁装 | 何时生效 | 效果 |
 |---|---|---|---|
 | `tools.guard(fn)` | `dsh-qq-whale` 的 `agent/created` 监听 | agent 一创建就装（并对**存量 agent 补装**） | **执行期拦截**：白名单外的调用返回拒绝文案，不隐藏 schema |
-| `tools.restrict({deny})` | 同上，`agent/created` 立即应用 + 每次 pre-step 按名单指纹校正 | 名单变了先撤旧层再装新层 | **改可见名单**：只遮**全局**工具；scoped 由 preset 决定 |
+| `tools.restrict({deny})` | 同上，识别到 QQ 会话立即应用 + 常驻 `tools/change` + 每个 pre-step 按指纹校正 | 指纹（白名单 + deny）变了先撤旧层再装新层 | **改可见名单**：只遮**全局**工具；scoped 由 preset 决定 |
 
 **为什么要两层**：
 
-- `restrict` 要求**名单里每个名字都已注册**；缺一个就整体跳过（**绝不用缩水名单**，否则会把工具面误删成一两项——2026-11-14 真实事故缩到 8 个）。
-- 换官方协议后，旧白名单里 `qq_draw`/`qq_sticker` 等名字已不存在。**2026-12-02 已改为 deny 模式**：只 deny 实际存在的全局工具，缺名字不会导致整体跳过。
-- 白名单分两层：`CORE_ALLOW`（15，缺了就别动手）+ `OPTIONAL_ALLOW`（7：`qq_voice`、`web_search`、`web_fetch`、`share_post`、`image_send`、`sticker_manage`、`image_generate`，缺了自动降级）。
+- **deny 模式**：只遮实际存在的全局工具；白名单里写不存在的名字不会导致 `restrict` 抛错或整轮跳过（2026-11-14 allow 模式缩成 8 项事故的根因已避开）。
+- **缺工具不再整体跳过**（[ADR-022](../04-explanation/decisions/ADR-022-fail-closed-tool-surface.md)）：`CORE_ALLOW` 缺项（例如官方插件启动漏注册 `qqbot_send_file`）只告警，仍按当前全局工具面收窄；`OPTIONAL_ALLOW` 缺项自动降级。
+- 白名单分两层：`CORE_ALLOW`（15，仅用于缺失诊断）+ `OPTIONAL_ALLOW`（7：`qq_voice`、`web_search`、`web_fetch`、`share_post`、`image_send`、`sticker_manage`、`image_generate`）。
 
 > 实现：`packages/dsh-qq-whale/lib/agent-guard.js`；白名单定义：`lib/config.js` 的 `DEFAULT_ALLOW`。
 
@@ -78,7 +78,7 @@ agent.session.header.agentPreset === 'qq'
 | 改代码默认值 | `packages/dsh-qq-whale/lib/config.js` 的 `DEFAULT_ALLOW` | 重载插件（重载后会对存量 agent 补装） |
 
 ⚠️ `allowTools` **留空 = 不限制**（等价关掉收窄），不是「什么都不许」。
-⚠️ **加名字前先确认它真的注册了**：白名单里只要有一个不存在的名字，隐藏逻辑就会整体跳过。
+⚠️ 白名单里写不存在的名字无害（deny 只看实际注册的全局工具），但 guard 会放行同名工具；加名字前仍应确认它已注册或确实打算启用。
 
 `mode` 三选一：
 
@@ -86,7 +86,7 @@ agent.session.header.agentPreset === 'qq'
 |---|---|
 | `off` | 完全不限制 |
 | `guard` | 只做执行期拦截（模型仍看得见 schema） |
-| `hide`（默认） | guard + 首个 pre-step 摘掉白名单外的工具 |
+| `hide`（默认） | guard + 识别到 QQ 会话立即收窄，并随 `tools/change` / pre-step 校正 |
 
 ---
 
@@ -126,6 +126,7 @@ node -e "const z=require('node:zlib'),f=require('fs');const t=z.zstdDecompressSy
 ## 7. 已知边界
 
 - `guard` 的拒绝文案会作为工具结果回到模型；模型可能反复重试。人设卡里已写「被拒就放弃或说明原因」。
-- `restrict` 应用前的**第一回合**，模型仍可能看得见全量工具（只是调不动）。
-- 白名单里出现**未注册的工具名** → 隐藏整体跳过（这是有意的保守设计，但会静默失效，需人工核对）。
+- 若首个请求组装时 `restrict` 还没成功（极少数时序），模型可能短暂看见全量工具（执行仍被 guard 拦住）；下一次 `tools/change` / pre-step 会补上。
+- 白名单里出现**未注册的工具名**不会导致跳过；缺项只 warn（见 `missingCore`），仍照常收窄。
+- **官方插件漏注册 `qqbot_send_file`** 时工具面是 **21 项**（22 − 1）：whale 仍收窄，缺的那个工具不会凭空出现；重载 `@tencent-connect/dsh-qqbot` 后回到 22 项（见 OPERATIONS §5.8 ③）。
 - 会话**不重建**时改配置：由于 whale 会对存量 agent 补装，guard 立即生效；可见面要等下一次 `pre-step`。

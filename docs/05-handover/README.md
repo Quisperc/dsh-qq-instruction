@@ -1,7 +1,7 @@
 # QQBot 文档索引（05-handover）
 
 > 面向两类读者：**第一次接手的人**（先读 ARCHITECTURE）与**要动手改东西的人**（先读 OPERATIONS + CONVENTIONS）。
-> 全部文档已于 **2026-12-02** 按**官方 QQ Bot 协议**核对；NapCat/OneBot 栈已彻底移除（只剩 git tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）。
+> 全部文档已于 **2026-12-17** 按 **DSH `0.3.0-rc.3` + 官方 QQ Bot 协议**复核；NapCat/OneBot 栈已彻底移除（只剩 git tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）。
 
 | 文档 | 什么时候读 | 主要内容 |
 |---|---|---|
@@ -24,5 +24,5 @@
 - 工具面细节：[`../03-reference/tool-surface.md`](../03-reference/tool-surface.md)
 - preset 契约：[`../03-reference/preset-qq-contract.md`](../03-reference/preset-qq-contract.md)
 - 第一次装：[`../01-tutorial/quick-start.md`](../01-tutorial/quick-start.md)
-- 迁移与工具面决策：[ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) · [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)
+- 迁移与工具面决策：[ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) · [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md) · [ADR-022](../04-explanation/decisions/ADR-022-fail-closed-tool-surface.md)
 | [qqbot-config.md](../03-reference/qqbot-config.md) | QQBot 全部可配置项（含默认值与现值） | ✅ 现行 |

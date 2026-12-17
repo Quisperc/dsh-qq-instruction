@@ -6,7 +6,7 @@
 ## 一句话原理
 
 ```
-QQ 用户 ──> 腾讯服务器 api.sgroup.qq.com ──(出站 WebSocket)──> DSH 里的官方插件 ──> 模型 ──> 回消息
+QQ 用户 ──> 腾讯服务器 api.bot.qq.com ──(出站 WebSocket)──> DSH 里的官方插件 ──> 模型 ──> 回消息
 ```
 
 **是 DSH 主动连出去**，所以你在 NAT 后面、容器里、没有域名，都能跑。
@@ -17,7 +17,7 @@ QQ 用户 ──> 腾讯服务器 api.sgroup.qq.com ──(出站 WebSocket)─�
 
 | 需要 | 说明 |
 |---|---|
-| DSH `0.3.0-rc.2`（本仓库支持 `>=0.2.2-rc.5 <0.4.0`） | `dsh --version` |
+| DSH `0.3.0-rc.3`（本仓库支持 `>=0.2.2-rc.5 <0.4.0`） | `dsh --version` |
 | 一个 QQ 开放平台机器人 | 见第 1 步，个人可申请 |
 | 一个工作目录 | 建议 `/data/dsh/home/Documents/deepseek-harness/QQ_msg`（记忆库会建在这里） |
 

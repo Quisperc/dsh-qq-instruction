@@ -11,6 +11,7 @@
  *   node scripts/verify-live.mjs                       # 默认 http://127.0.0.1:3080
  *   node scripts/verify-live.mjs --base http://host:3080
  *   node scripts/verify-live.mjs --json                # 机器可读输出
+ *   node scripts/verify-live.mjs --token <proxy-token> # 1Panel 代理令牌（也可用环境变量 ONEPANEL_DSH_PROXY_TOKEN）
  *
  * 退出码：全部通过 0；有任何失败 1。
  */
@@ -23,6 +24,12 @@ import zlib from 'node:zlib';
 const args = parseArgs(process.argv.slice(2));
 const BASE = args.base ?? 'http://127.0.0.1:3080';
 const JSON_OUT = args.json === true;
+/**
+ * DSH 0.3 起具名路由默认要宿主鉴权（`webServer.register` 省略 auth = required）；
+ * 本机 1Panel 用 `x-1panel-dsh-token` 代理令牌放行，从环境变量或 --token 取。
+ * 不打印、不写日志。
+ */
+const PROXY_TOKEN = typeof args.token === 'string' ? args.token : (process.env.ONEPANEL_DSH_PROXY_TOKEN ?? '');
 
 /**
  * 解析 `--k v` / `--flag`。
@@ -50,8 +57,12 @@ function parseArgs(argv) {
 function httpRequest(url, options = {}) {
   const target = new URL(url);
   const send = target.protocol === 'https:' ? httpsRequest : request;
+  const headers = { ...(options.headers ?? {}) };
+  if (PROXY_TOKEN !== '' && headers['x-1panel-dsh-token'] === undefined) {
+    headers['x-1panel-dsh-token'] = PROXY_TOKEN;
+  }
   return new Promise((resolve, reject) => {
-    const req = send(target, { method: options.method ?? 'GET', headers: options.headers ?? {} }, (res) => {
+    const req = send(target, { method: options.method ?? 'GET', headers }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -110,12 +121,12 @@ await step('vault capabilities', async () => {
 });
 
 await step('vault plan', async () => {
-  const r = await httpRequest(`${BASE}/dsh-qq-vault/plan?items=qqbot.onebot,qqbot.persona`);
+  const r = await httpRequest(`${BASE}/dsh-qq-vault/plan?items=im-qqbot.appId,persona.source`);
   check('vault /plan', r.status === 200, `HTTP ${r.status}`);
 });
 
 await step('vault export', async () => {
-  const r = await httpRequest(`${BASE}/dsh-qq-vault/export?items=qqbot.onebot`);
+  const r = await httpRequest(`${BASE}/dsh-qq-vault/export?items=im-qqbot.appId`);
   check('vault /export 状态码', r.status === 200, `HTTP ${r.status}`);
   const ct = String(r.headers['content-type'] ?? '');
   check('vault /export content-type', ct.includes('gzip'), ct || '(空)');
@@ -127,7 +138,7 @@ await step('vault export', async () => {
     const tar = zlib.gunzipSync(r.body);
     const text = tar.toString('latin1');
     check('导出包内含 manifest.json', text.includes('manifest.json'), text.includes('manifest.json') ? 'ok' : '缺失');
-    check('导出包是逐项布局（items/<id>.yml）', text.includes('items/qqbot.onebot.yml'), text.includes('items/qqbot.onebot.yml') ? 'ok' : '缺 items/qqbot.onebot.yml');
+    check('导出包是逐项布局（items/<id>.yml）', text.includes('items/im-qqbot.appId.yml'), text.includes('items/im-qqbot.appId.yml') ? 'ok' : '缺 items/im-qqbot.appId.yml');
   }
 });
 

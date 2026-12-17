@@ -14,9 +14,11 @@
  *   1. `tools.guard()`：**执行期**拦截。装上即生效、不依赖注册顺序，但模型仍看得见
  *      schema。安全底线靠它。
  *   2. `tools.restrict()`：**改可见名单**。模型连 schema 都看不到，省 token、少干扰。
- *      但它要求名字全部已注册（未知名字会抛），而 agent 刚创建时工具还没注册完——
- *      所以推到首个 `agent/pre-step` 再调，并先校验「白名单全部已知，缺一项就跳过」。
- *      （2026-11-14 事故：创建时直接 restrict，白名单缩水成 8 个，qq_* 全被挡。）
+ *      用 deny 只遮实际存在的全局工具，白名单里缺工具**不再整体跳过**——缺项只告警，
+ *      当前能遮多少遮多少（ADR-022；2026-12-17 官方插件漏注册 qqbot_send_file 时，
+ *      旧逻辑把 51 个工具全放给了 QQ 会话）。
+ *      首个 `agent/pre-step` 和 `tools/change` 都会重新计算，工具清单变化后自动补遮。
+ *      （2026-11-14 事故的根因是 allow 模式拿未注册名字去 restrict；deny 不校验白名单名字，已避开。）
  *
  * 安全约束：`agent/created` 是**串行 awaited** 的，监听器抛错会让 agent 创建失败。
  *   所以全程 try/catch、只做同步内存操作、日志本身也包在 try 里。
@@ -39,6 +41,15 @@ export { DEFAULT_ALLOW };
  * 因此把官方插件的 `config.preset` 设为 `qq`，以 `agent.session.meta.agentPreset === 'qq'` 作为唯一标识。
  */
 const QQ_PRESET = 'qq';
+
+/**
+ * 权限层实现版本。行为语义变化时递增，让插件重载时拆掉旧层重装。
+ *
+ * 2026-12-17 v2：不再因 CORE 缺项整体跳过收窄，并常驻监听 `tools/change` 重新收窄。
+ * 如果指纹里不带版本，旧层与新版同名单指纹相同会命中 `guardAgent` 的提前返回，
+ * 存量 agent 还会继续跑旧逻辑（直到改白名单或重建会话）。
+ */
+const LAYER_VERSION = 2;
 
 /**
  * 判断一个 agent 是否属于 QQ 通道。
@@ -119,14 +130,6 @@ export function installGuard(agent, allow = DEFAULT_ALLOW) {
 }
 
 /**
- * 把名单外的工具从**可见列表**里摘掉。只在白名单全部已注册时执行——
- * 缺一项就返回失败让调用方下个回合再试，绝不用缩水后的名单去限制。
- *
- * @param {any} agent 目标 agent
- * @param {string[]} allow 白名单
- * @returns {{ ok: boolean, hidden?: number, reason?: string }}
- */
-/**
  * 名单指纹：用来判断「这份名单是否已经应用过」，避免每个回合都重复 restrict。
  *
  * @param {readonly string[]} list
@@ -136,86 +139,110 @@ function signatureOf(list) {
   return `${list.length}:${[...list].sort().join(',')}`;
 }
 
-export function hideTools(agent, allow = DEFAULT_ALLOW) {
+/**
+ * 读工具清单：带 scope = 该 agent 能看到的全集；不带 scope = 仅全局注册。
+ *
+ * DSH 0.2.3-alpha.2 起 `tools.definitions()` / `schemas()` 被删除，改由
+ * `tools.getAll(scope)` 返回 `ToolDefinition[]`（tool-registry-roots 升级指南）。
+ * 这里同时支持两种形态，保证升级前（0.2.2-rc.5）与升级后（0.3.x）都能读。
+ *
+ * @param {any} tools tools 服务
+ * @param {any} [scope] agent scope；省略时读全局注册
+ * @returns {string[] | undefined}
+ */
+function namesOf(tools, scope) {
+  try {
+    const defs = typeof tools.getAll === 'function'
+      ? tools.getAll(scope)
+      : typeof tools.definitions === 'function'
+        ? tools.definitions(scope)
+        : undefined;
+    if (!Array.isArray(defs)) return undefined;
+    return defs.map((d) => d && d.name).filter((n) => typeof n === 'string');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 计算本次收窄计划（不改可见名单）。
+ *
+ * 官方的 restrict 语义：**只遮全局注册的工具**，挂在 agent/preset scope 里的
+ * scoped 注册遮不掉。所以按 deny 精确保留/遮掉全局工具；`deny` 接受任意名字，
+ * 不要求白名单名字已注册，因此缺一个可选/官方工具不会让整轮收窄失败。
+ *
+ * `missingCore` 只用于诊断（preset 配错 / 官方插件没注册工具），**不再作为跳过
+ * restrict 的条件**。2026-12-17：官方 dsh-qqbot 启动时漏注册 qqbot_send_file，
+ * 旧逻辑因此整轮跳过，QQ 会话拿到 51 个工具（执行仍被 guard 拦住，但可见面泄漏）。
+ *
+ * @param {any} agent 目标 agent
+ * @param {string[]} allow 白名单
+ * @returns {{ ok: boolean, tools?: any, deny?: string[], missingCore?: string[], stuck?: string[], signature?: string, reason?: string }}
+ */
+export function planHide(agent, allow = DEFAULT_ALLOW) {
   const tools = toolsOf(agent);
   if (tools === undefined || tools === null || typeof tools.restrict !== 'function') {
     return { ok: false, reason: '没有 restrict 能力' };
   }
-
-  /**
-   * 读工具清单：带 scope = 该 agent 能看到的全集；不带 scope = 仅全局注册。
-   *
-   * DSH 0.2.3-alpha.2 起 `tools.definitions()` / `schemas()` 被删除，改由
-   * `tools.getAll(scope)` 返回 `ToolDefinition[]`（tool-registry-roots 升级指南）。
-   * 这里同时支持两种形态，保证升级前（0.2.2-rc.5）与升级后（0.3.0-rc.2）都能读。
-   */
-  const namesOf = (scope) => {
-    try {
-      const defs = typeof tools.getAll === 'function'
-        ? tools.getAll(scope)
-        : typeof tools.definitions === 'function'
-          ? tools.definitions(scope)
-          : undefined;
-      if (!Array.isArray(defs)) return undefined;
-      return defs.map((d) => d && d.name).filter((n) => typeof n === 'string');
-    } catch {
-      return undefined;
-    }
-  };
-
-  const visible = namesOf(agent);
-  const globalNames = namesOf();
+  const visible = namesOf(tools, agent);
+  const globalNames = namesOf(tools);
   if (visible === undefined || globalNames === undefined) return { ok: false, reason: '拿不到工具清单' };
 
-  /**
-   * 官方的 restrict 语义（0.2.2-rc.5 实证）：**只遮全局注册的工具**，
-   * 挂在 agent/preset scope 里的 scoped 注册**遮不掉**（文档原话：
-   * "Restrictions intersect; scoped registrations remain visible"）。
-   *
-   * 所以这里必须分两层判断：
-   *   - preset 提供 scoped 工具（read/write/edit/read_image/ask_user_question/todo_write）
-   *     → 只能靠 preset 的 plugins 列表决定，改不了；缺了就是 preset 配错，要报出来；
-   *   - 宿主提供的全局工具（terminal_* / gh_* / session_* / ralph / memory_* / qqbot_* …）
-   *     → 用 deny 精确遮掉不在白名单里的那些。
-   *
-   * 用 deny 而不是 allow 还顺带解决了「名字没注册就抛错」的老问题：
-   * 只 deny 实际存在的全局工具名字，永远不会因为插件没装而整轮失败。
-   */
   const seen = new Set(visible);
   const missingCore = CORE_ALLOW.filter((n) => !seen.has(n));
-  if (missingCore.length > 0) {
-    return {
-      ok: false,
-      reason: `preset 缺少 ${missingCore.length} 项核心工具（${missingCore.slice(0, 3).join(',')}）——检查 preset 的 plugins 列表`,
-    };
-  }
+  const stuck = allow.filter((n) => globalNames.includes(n) && !seen.has(n));
+  const deny = globalNames.filter((n) => !allow.includes(n));
+  return {
+    ok: true,
+    tools,
+    deny,
+    missingCore,
+    stuck,
+    // allow 变化也要重打（可能把被 deny 的全局工具放出来）；deny 变化覆盖新注册的全局工具。
+    signature: `${signatureOf(allow)}|${signatureOf(deny)}`,
+  };
+}
+
+/**
+ * 应用收窄计划：把名单外的全局工具从**可见列表**里摘掉。
+ *
+ * 缺白名单工具时仍然收窄（只由调用方告警），避免「一个官方工具没注册 → 全部工具暴露」。
+ *
+ * @param {any} agent 目标 agent
+ * @param {string[]} allow 白名单
+ * @returns {{ ok: boolean, hidden?: number, denied?: string[], missingCore?: string[], signature?: string, dispose?: Function, reason?: string }}
+ */
+export function hideTools(agent, allow = DEFAULT_ALLOW) {
+  const plan = planHide(agent, allow);
+  if (!plan.ok) return plan;
 
   /**
    * 诊断：白名单里有、全局也注册了，但这个 agent 看不到 —— 说明身上还盖着一层
    * **旧的** restrict（restrict 语义是「限制相交」，旧 deny 撤不掉，只会一直交集）。
-   * 典型场景：某个工具后来才加进白名单，而旧层在它进白名单之前就把它 deny 了。
    * 这种状态**只能重建会话**（新 agent 才有干净的 scope），所以必须明确告警。
    */
-  const stuck = allow.filter((n) => globalNames.includes(n) && !seen.has(n));
-  if (stuck.length > 0) {
+  if (plan.stuck.length > 0) {
     try {
       // 这里没有插件 ctx 可用；agent 上通常也没有 logger，所以只在调用方给的日志器存在时输出。
       const warn = globalThis.__dshWhaleWarn;
       if (typeof warn === 'function') {
-        warn(`检测到旧 restrict 层：${stuck.slice(0, 3).join(',')} 已在白名单但仍不可见（agent ${String(agent.id)}）；重建会话后生效`);
+        warn(`检测到旧 restrict 层：${plan.stuck.slice(0, 3).join(',')} 已在白名单但仍不可见（agent ${String(agent.id)}）；重建会话后生效`);
       }
     } catch { /* 日志失败不影响主流程 */ }
   }
 
-  const deny = globalNames.filter((n) => !allow.includes(n));
-  if (deny.length === 0) return { ok: true, hidden: 0, denied: [] };
+  if (plan.deny.length === 0) {
+    return { ok: true, hidden: 0, denied: [], missingCore: plan.missingCore, signature: plan.signature };
+  }
 
   try {
-    const dispose = tools.restrict({ deny });
+    const dispose = plan.tools.restrict({ deny: plan.deny });
     return {
       ok: true,
-      hidden: deny.length,
-      denied: deny,
+      hidden: plan.deny.length,
+      denied: plan.deny,
+      missingCore: plan.missingCore,
+      signature: plan.signature,
       dispose: typeof dispose === 'function' ? dispose : undefined,
     };
   } catch (error) {
@@ -223,61 +250,132 @@ export function hideTools(agent, allow = DEFAULT_ALLOW) {
   }
 }
 
-export function hideToolsAtFirstStep(agent, allow, pluginCtx, readCfg) {
+/**
+ * 挂 pre-step + tools/change，持续收窄可见工具面。
+ *
+ * 两个时机都要：
+ *   - `agent/pre-step`：每个回合兜底重算（清单可能刚变）；
+ *   - `tools/change`：注册/注销后的即时重算，赶在下一个 step 的 `tools.resolve()` 前生效。
+ * 收窄只看 mode/白名单和当前工具清单，不因 CORE 缺项跳过——缺项只告警。
+ *
+ * 注意：`restrict()` 自己也会触发 `tools/change`；用 busy 防重入，避免「收窄→事件→再收窄」。
+ *
+ * @param {any} agent 目标 agent
+ * @param {string[]} allow 白名单（readCfg 读不到时用）
+ * @param {any} pluginCtx 插件上下文（日志用）
+ * @param {() => any} [readCfg] 现读配置
+ * @param {{ immediate?: boolean }} [options] immediate=true 时立刻收窄一次（识别到老会话时）
+ */
+export function hideToolsAtFirstStep(agent, allow, pluginCtx, readCfg, options = {}) {
   const agentCtx = agent !== null && agent !== undefined ? agent.ctx : undefined;
   if (agentCtx === undefined || agentCtx === null || typeof agentCtx.on !== 'function') return { ok: false };
 
-  /** 上一次成功应用到该 agent 的名单指纹；undefined = 还没成功过。 */
+  /** 上一次成功应用的「白名单 + deny」指纹；undefined = 还没成功过。 */
   let applied = null;
   let appliedDispose;
   let disposed = false;
-  let dispose;
-  try {
-    dispose = agentCtx.on('agent/pre-step', async (_payload, next) => {
-      if (!disposed) {
-        try {
-          const live = typeof readCfg === 'function' ? readCfg() : undefined;
-          // 热配置：切回 guard/off 后不再隐藏（已隐藏的不会自动恢复，重开会话才彻底）。
-          const shouldHide = live === undefined ? true : (wantsHide(live) && isRestrictionActive(live));
-          const allowNow = live !== undefined && Array.isArray(live.allowTools) && live.allowTools.length > 0
-            ? live.allowTools
-            : allow;
-          if (!shouldHide) {
-            disposed = true;
-            pluginCtx?.logger?.info?.('[dsh-qq-whale] mode 已不是 hide，跳过隐藏（只保留执行期拦截）');
-            if (typeof dispose === 'function') dispose();
-            return next();
-          }
-          const sig = signatureOf(Array.isArray(allowNow) ? allowNow : allow);
-          if (applied !== sig) {
-            const result = hideTools(agent, allowNow);
-            if (result.ok === true && typeof result.dispose === 'function') {
-              if (typeof appliedDispose === 'function') appliedDispose();
-              appliedDispose = result.dispose;
-            }
-            if (result.ok) {
-              applied = sig;
-              pluginCtx?.logger?.info?.(`[dsh-qq-whale] 工具面已隐藏（${result.hidden} 个不可见）`);
-            }
-            // 失败不置位：下个 pre-step 再试（通常是因为工具还没注册齐）
-          }
-        } catch (error) {
-          pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 隐藏失败（下个回合再试）：${error?.message || error}`);
-        }
+  let busy = false;
+  let lastProblem = null;
+  let offPreStep;
+  let offToolsChange;
+
+  const stopListening = () => {
+    try { if (typeof offPreStep === 'function') offPreStep(); } catch { /* 忽略 */ }
+    try { if (typeof offToolsChange === 'function') offToolsChange(); } catch { /* 忽略 */ }
+    offPreStep = undefined;
+    offToolsChange = undefined;
+  };
+
+  const evaluate = () => {
+    if (disposed || busy) return { ok: false, skipped: true };
+    busy = true;
+    try {
+      const live = typeof readCfg === 'function' ? readCfg() : undefined;
+      // 热配置：切回 guard/off 后不再隐藏（已隐藏的不会自动恢复，重开会话才彻底）。
+      const shouldHide = live === undefined ? true : (wantsHide(live) && isRestrictionActive(live));
+      const allowNow = live !== undefined && Array.isArray(live.allowTools) && live.allowTools.length > 0
+        ? live.allowTools
+        : allow;
+      if (!shouldHide) {
+        disposed = true;
+        stopListening();
+        pluginCtx?.logger?.info?.('[dsh-qq-whale] mode 已不是 hide，跳过隐藏（只保留执行期拦截）');
+        return { ok: true, skipped: true };
       }
+      const plan = planHide(agent, allowNow);
+      if (!plan.ok) {
+        const key = `err:${plan.reason}`;
+        if (lastProblem !== key) {
+          lastProblem = key;
+          pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 隐藏失败（下个回合再试）：${plan.reason}`);
+        }
+        return plan;
+      }
+      if (plan.missingCore.length > 0) {
+        const key = `missing:${signatureOf(plan.missingCore)}`;
+        if (lastProblem !== key) {
+          lastProblem = key;
+          pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 核心工具缺失 ${plan.missingCore.length} 项（${plan.missingCore.slice(0, 3).join(',')}）；仍按当前全局工具面收窄`);
+        }
+      } else if (typeof lastProblem === 'string' && lastProblem.startsWith('missing:')) {
+        lastProblem = null;
+      }
+      if (applied !== plan.signature) {
+        const result = hideTools(agent, allowNow);
+        if (result.ok === true) {
+          if (typeof result.dispose === 'function') {
+            try { if (typeof appliedDispose === 'function') appliedDispose(); } catch { /* 旧层已失效 */ }
+            appliedDispose = result.dispose;
+          } else if (typeof appliedDispose === 'function') {
+            // 新计划 deny 为空（例如把最后一个被遮工具加回白名单）：旧 restrict 层必须撤掉，
+            // 否则旧层的 deny 会继续把已允许的全局工具挡在外面（stuck 告警）。
+            try { appliedDispose(); } catch { /* 忽略 */ }
+            appliedDispose = undefined;
+          }
+          applied = plan.signature;
+          pluginCtx?.logger?.info?.(`[dsh-qq-whale] 工具面已隐藏（${result.hidden} 个不可见）`);
+        } else {
+          pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 隐藏失败（下个回合再试）：${result.reason}`);
+        }
+        return result;
+      }
+      return { ok: true, hidden: 0, skipped: true };
+    } catch (error) {
+      pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 隐藏失败（下个回合再试）：${error?.message || error}`);
+      return { ok: false, reason: error?.message ? String(error.message) : String(error) };
+    } finally {
+      busy = false;
+    }
+  };
+
+  try {
+    offPreStep = agentCtx.on('agent/pre-step', async (_payload, next) => {
+      if (!disposed) evaluate();
       return next();
     });
+    try {
+      offToolsChange = agentCtx.on('tools/change', () => {
+        if (!disposed) evaluate();
+      });
+    } catch { /* 拿不到 tools/change 就只靠 pre-step 兜底 */ }
+
+    let immediate;
+    if (options.immediate === true) immediate = evaluate();
+
     return {
       ok: true,
+      immediate,
       /** 撤掉监听 + 已应用的 restrict 层（用于插件重载后替换旧层）。 */
       dispose() {
         disposed = true;
-        try { if (typeof dispose === 'function') dispose(); } catch { /* 忽略 */ }
+        stopListening();
         try { if (typeof appliedDispose === 'function') appliedDispose(); } catch { /* 忽略 */ }
         appliedDispose = undefined;
+        applied = null;
       },
     };
   } catch (error) {
+    stopListening();
     pluginCtx?.logger?.warn?.(`[dsh-qq-whale] 挂 pre-step 钩子失败，只保留执行期拦截：${error?.message || error}`);
     return { ok: false };
   }
@@ -314,6 +412,8 @@ export function installAgentGuard(ctx, options = {}) {
      * agent 仍按旧规则跑，只能重启 DSH（2026-11-15 事故）。
      */
     const disposed = new Map();
+    /** 本实例装过层的 agent；卸载时把它们登记在 agent 上的指纹失效。 */
+    const touched = new Set();
 
     /**
      * 权限层登记表——**挂在 agent 对象上**，不用模块内 Map。
@@ -339,6 +439,22 @@ export function installAgentGuard(ctx, options = {}) {
         try { if (typeof dispose === 'function') dispose(); } catch { /* 忽略 */ }
       }
       disposed.clear();
+      /**
+       * 插件卸载时 guard 被撤掉，但 agent[LAYERS] 还在。如果把指纹留成同样的值，
+       * 热重载后 guardAgent 会走「指纹一致 → 什么都不做」，执行期 guard 就再也装不回来
+       * （2026-12-17 排查发现）。清空指纹、并清掉已撤 guard 的 disposer 记录，
+       * 让下一次装配走「先拆旧层再装新层」。
+       */
+      for (const agent of touched) {
+        try {
+          const layers = agent?.[LAYERS];
+          if (layers !== undefined && layers !== null) {
+            layers.signature = null;
+            layers.guardDispose = null;
+          }
+        } catch { /* 忽略 */ }
+      }
+      touched.clear();
     };
     // 插件卸载时把在它生命周期内装上的 guard 一并撤掉。
     if (typeof ctx.effect === 'function') ctx.effect(() => disposeAll);
@@ -346,7 +462,8 @@ export function installAgentGuard(ctx, options = {}) {
     /** 给一个 QQ agent 装守门（幂等：同一 agent 只装一次）。 */
     const guardAgent = (agent, options = {}) => {
       const cfg = readCfg();
-      const sig = `${cfg.mode}:${signatureOf(Array.isArray(cfg.allowTools) ? cfg.allowTools : [])}`;
+      const sig = `v${LAYER_VERSION}:${cfg.mode}:${signatureOf(Array.isArray(cfg.allowTools) ? cfg.allowTools : [])}`;
+      touched.add(agent);
 
       /**
        * 幂等 + **替换**：同一个 agent 上只保留一层。
@@ -366,7 +483,11 @@ export function installAgentGuard(ctx, options = {}) {
         return;
       }
 
-      /** 本层登记的拆除函数（在 if 块里赋值，函数作用域声明，供尾部登记）。 */
+      /**
+       * 本层登记的拆除函数（在 if 块里赋值，函数作用域声明，供尾部登记）。
+       * 正常路径下 restrict 的 disposer 由 hideToolsAtFirstStep 持有；
+       * 只有 agent.ctx.on 不可用、钩子挂不上时才退化为直接 hideTools，此时记到 hideDispose。
+       */
       let hideResult;
       let step;
 
@@ -381,47 +502,22 @@ export function installAgentGuard(ctx, options = {}) {
       }
 
       if (wantsHide(cfg)) {
-        // 已经处在回合中间（pre-step 里才认出 QQ 会话）时，先当场隐藏一次，
-        // 否则这一轮的工具清单仍是全量；订阅照旧保留，供名单热更新。
-        let firstResult;
-        if (options.hideNow === true) {
-          
-          firstResult = hideTools(agent, cfg.allowTools);
-          hideResult = firstResult;
-          if (firstResult.ok !== true) ctx.logger?.warn?.(`[dsh-qq-whale] 立即隐藏失败（${firstResult.reason}），等工具注册完成后再试`);
-        }
-        step = hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg);
-
         /**
-         * 关键补丁：`agent/created` 触发时，preset 里的插件**可能还没注册完 scoped 工具**
-         * （read/write/edit 等），此时 hideTools 会因「核心工具缺失」失败。
-         * 而 `agent/pre-step` 来不及——agent-loop 的顺序是：
-         *   tools.resolve()（定死本步工具集） → systemPrompt.assemble() → agent/pre-step
-         * 所以在 pre-step 里 restrict 只对**下一个** step 生效。
-         *
-         * `tools/change` 是「不限作用域」的注册变更通知，工具注册完就会发；
-         * 在它触发时补一次 restrict，就能赶在第一个 step 之前生效，成功后立刻解绑。
+         * `agent/pre-step` 来不及赶在**本步**的 tools.resolve() 之前，所以：
+         *   - 识别到 QQ 会话就立刻尝试一次（created 时也好、pre-step 里才认出也好），
+         *     不再等首个 pre-step——pre-step 发生在本步 tools.resolve() 之后，赶不上本步；
+         *   - hideToolsAtFirstStep 常驻监听 `tools/change`，工具注册/注销后立刻重算，
+         *     赶在下一个 step 前生效（restrict 自己触发的 tools/change 由 busy 防重入）。
          */
-        if (firstResult === undefined || firstResult.ok !== true) {
-          let off = null;
-          let done = false;
-          const attempt = () => {
-            if (done) return;
-            try {
-              const retry = hideTools(agent, readCfg().allowTools);
-              if (retry.ok === true) {
-                done = true;
-                try { if (typeof off === 'function') off(); } catch { /* 忽略 */ }
-                ctx.logger?.info?.(`[dsh-qq-whale] 工具注册完成后已收窄（agent ${String(agent.id)}，隐藏 ${retry.hidden} 个）`);
-              }
-            } catch { /* 下个通知再试 */ }
-          };
-          try {
-            const agentCtx = agent?.ctx;
-            if (agentCtx !== null && agentCtx !== undefined && typeof agentCtx.on === 'function') {
-              off = agentCtx.on('tools/change', attempt);
-            }
-          } catch { /* 拿不到事件就靠 pre-step 兜底 */ }
+        step = hideToolsAtFirstStep(agent, cfg.allowTools, ctx, readCfg, { immediate: true });
+        if (step.ok !== true) {
+          // agent.ctx.on 不可用（钩子挂不上）时的兜底：至少把当前这一轮遮掉。
+          hideResult = hideTools(agent, cfg.allowTools);
+          if (hideResult.ok !== true) {
+            ctx.logger?.warn?.(`[dsh-qq-whale] 立即隐藏失败（${hideResult.reason}），等下个回合再试`);
+          } else if ((hideResult.missingCore?.length ?? 0) > 0) {
+            ctx.logger?.warn?.(`[dsh-qq-whale] 核心工具缺失 ${hideResult.missingCore.length} 项（${hideResult.missingCore.slice(0, 3).join(',')}）；仍按当前全局工具面收窄`);
+          }
         }
       }
 
@@ -430,7 +526,7 @@ export function installAgentGuard(ctx, options = {}) {
         agent[LAYERS] = {
           signature: sig,
           guardDispose: installed?.dispose,
-          hideDispose: options.hideNow === true ? (hideResult?.dispose ?? null) : null,
+          hideDispose: hideResult?.dispose ?? null,
           stepDispose: step?.dispose ?? null,
         };
       } catch { /* agent 不可写时退化为老行为 */ }

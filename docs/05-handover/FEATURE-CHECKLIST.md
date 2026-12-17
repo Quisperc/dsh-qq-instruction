@@ -29,7 +29,7 @@
 | 定了一条以后一定会被问「为什么这样」的规则 | ✅ |
 | 纯 bug 修复、文案、版本号、格式 | ❌ |
 
-- [ ] 按上表判定；要写就放 [`../04-explanation/decisions/`](../04-explanation/decisions/)，编号**递增且只增不改**（现 001–012）
+- [ ] 按上表判定；要写就放 [`../04-explanation/decisions/`](../04-explanation/decisions/)，编号**递增且只增不改**（现 001–022）
 - [ ] 写完在 [`../04-explanation/decisions/README.md`](../04-explanation/decisions/README.md) 索引里登记，并填**状态列**（有效 / 被取代 / 被扩展）
 - [ ] 若本条 ADR **取代或扩展**了旧决策，只改索引里的状态，**不改旧 ADR 正文**
 
@@ -76,8 +76,8 @@
 | 缺服务/类型不对 | 缺服务不抛异常、非法值回落默认、卸载后行为可预期 |
 
 - [ ] 每条新逻辑至少有 1 个断言；删掉的断言要能说出**为什么可以删**
-- [ ] 跑根聚合测试：`npm test`（= whale + vault 两包）
-- [ ] 动过 HTTP / 配置面 / 设置页 → 追加 `node scripts/verify-live.mjs`（真机 15 项，只读）
+- [ ] 跑根聚合测试：`npm test`（= whale + vault + voice + share + image 五包）
+- [ ] 动过 HTTP / 配置面 / 设置页 → 追加 `node scripts/verify-live.mjs`（真机 15 项，只读；1Panel 部署带 `ONEPANEL_DSH_PROXY_TOKEN` 或 `--token`）
 
 ---
 
@@ -104,8 +104,8 @@
 
 | 版本 | 管什么 | 当前值 |
 |---|---|---|
-| 根 `CHANGELOG.md` 的 `1.x` | 仓库级：文档、脚本、规范 | `1.27.0` |
-| 各包 `package.json` 的 `0.x` | 插件级：市场按它排序、按它装 | whale `0.20.0` / core `0.1.1` / image `0.3.1` |
+| 根 `CHANGELOG.md` 的 `2.x` | 仓库级：文档、脚本、规范 | `2.10.0` |
+| 各包 `package.json` 的 `0.x` | 插件级：市场按它排序、按它装 | whale `0.21.0` / core `0.1.1` / share `0.1.4` / image `0.3.1` / voice `0.5.1` / vault `0.7.2` |
 
 发版三步：
 
@@ -131,7 +131,7 @@
 ## 7. 收尾（缺一项就不算完成）
 
 - [ ] `npm test` 全过
-- [ ] 动过真机面 → `node scripts/verify-live.mjs` 15/15
+- [ ] 动过真机面 → `node scripts/verify-live.mjs` 15/15（1Panel 部署需代理令牌或 `--token`）
 - [ ] 根 `CHANGELOG.md` 记一笔（Added / Changed / Fixed / Known limitations）
 - [ ] 新增待办或复查项 → 写进 [`../../TODO.md`](../../TODO.md)
 - [ ] 双推：`GITHUB_TOKEN=… CNB_TOKEN=… npm run push:all`

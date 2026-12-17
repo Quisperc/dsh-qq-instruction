@@ -21,7 +21,7 @@
 ```text
 QQ 用户
   ↓
-腾讯服务器 api.sgroup.qq.com（出站 WebSocket）
+腾讯服务器 api.bot.qq.com（出站 WebSocket）
   ↓
 【通道层】@tencent-connect/dsh-qqbot
         只懂协议：收发、会话映射、媒体、语音发送、OpenID 准入

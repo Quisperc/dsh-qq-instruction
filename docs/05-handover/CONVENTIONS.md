@@ -212,7 +212,7 @@ ln -sfn /data/dsh/profiles/web/node_modules/js-yaml node_modules/js-yaml
 | # | 坑 | 依据 / 处理 |
 |---|---|---|
 | 1 | **preset 不收窄全局工具**：工具可见性 = 全局 + 祖先 scope − restrict | `dsh-tools/lib/index.js:427-479`；收窄唯一手段是 `tools.restrict()`（`:456`）。收窄前实测：QQ 会话头里 82 个工具，含 bash/terminal_*/subagent/workflow（该数字随版本变化，判断标准是“名单里有没有这些名字”） |
-| 2 | **`restrict` 遇到未知工具名会抛错**，会把整个会话建不起来 | `dsh-tools` 的 `restrict()` 先校验 `restrictableNames`，未知即 throw；实现必须先校验「白名单全部已注册」，缺一项就跳过（见 `lib/agent-guard.js` 的 `hideTools`） |
+| 2 | **`restrict({ allow })` 遇到未知工具名会抛错**，会把整个会话建不起来 | `dsh-tools` 的 `restrict()` 对 `allow` 名单先校验 inherited 工具名，未知即 throw（2026-11-14 缩成 8 项事故的根因）。现行实现改用 **deny**（只遮已注册的全局名），`CORE_ALLOW` 缺项只 warn、不再整轮跳过（见 `lib/agent-guard.js` 的 `planHide`/`hideTools` 与 ADR-022） |
 | 3 | **preset 在建会话时锁定**：跑过回合的会话沿用旧配置 | `session.v4.jsonl.zstd` 首行 `agentPreset` 在创建时写入；切换 preset 只对**新建会话**生效 |
 | 4 | 容器重启**清空 `/tmp`** | 持久工作副本一律放 `/data/dsh/home` 下；曾在 `/tmp/qqinstr` 丢过一次克隆 |
 | 5 | 本机**无 python3** | 仓库 `scripts/check-conventions.py`、`tools/probe-capabilities.py` 跑不了；要么本地跑，要么改写成 node |

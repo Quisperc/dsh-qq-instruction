@@ -89,7 +89,7 @@ node --test packages/dsh-qq-voice/test/package-meta.test.mjs
 # 真实打包清单（与 files 对照）
 cd packages/dsh-qq-voice && npm pack --dry-run
 
-# 全量测试 + 真机自检
+# 全量测试 + 真机自检（1Panel 部署带 ONEPANEL_DSH_PROXY_TOKEN 或 --token）
 npm test && node scripts/verify-live.mjs
 ```
 

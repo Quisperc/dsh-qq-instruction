@@ -4,6 +4,16 @@
 > **0.7.0 起配置项改为官方 QQ Bot 协议**；更早的版本记录（旧 OneBot 协议时代）见 git 历史，
 > 本文件不再保留——那些键在本机已不存在，留着只会误导。
 
+## [0.7.2] - 2026-12-17
+
+适配 DSH `0.3.0-rc.3` 的宿主鉴权（运行时逻辑无需改动）。
+
+### Changed
+
+- 真机测试 `test/live.mjs` 支持 1Panel 代理令牌：读取 `VAULT_TOKEN` 或 `ONEPANEL_DSH_PROXY_TOKEN`，发 `x-1panel-dsh-token` 请求头
+- README 修订鉴权说明：DSH 0.3 起具名路由默认按宿主 `auth=required` 先鉴权（实测无凭据返回 401），`connection.browserAuth` API 已不存在；插件仍保留同源校验，`browserAuth` 缺席时只做同源校验并提示
+- 自检 401 仍属正常（DSH 0.2 时代无凭据直通；0.3 实测自检会得到 401，路由挂载以非 404 为准）
+
 ## [0.7.1] - 2026-12-17
 
 适配 DSH `0.3.0-rc.2`。

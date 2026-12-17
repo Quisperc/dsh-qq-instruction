@@ -19,7 +19,7 @@
 | [ADR-012](./ADR-012-whale-preset-only.md) | whale 收窄为「只提供 preset」，删掉人格配置面/设置页/导出 | 🕚 历史（现行见 ADR-014/015） |
 | [ADR-013](./ADR-013-voice-tts-stt-route.md) | 语音（TTS/STT）的实现路线与协议评估：qq-bot 入站丢音频、出站无入口；社区插件均错位（官方协议/浏览器朗读）；TTS 自建只发不收的 WS，STT 等上游 | 🕚 历史（现行见 ADR-014/015） |
 | [ADR-014](./ADR-014-official-qqbot.md) | 从 NapCat/OneBot 转向官方 QQ Bot 协议：官方插件自带 STT 与原生 sendVoice，voice 改做 TTS 落盘、whale 重写白名单、vault 待适配 | ✅ **已落地**（2026-12-02） |
-| [ADR-015](./ADR-015-tool-surface-restrict-semantics.md) | `tools.restrict` 只遮**全局**工具，scoped 注册遮不掉 → 收窄改为「preset 控制 scoped + deny 精确遮全局」 | ✅ **有效**（修正 ADR-010/012 的实现方式） |
+| [ADR-015](./ADR-015-tool-surface-restrict-semantics.md) | `tools.restrict` 只遮**全局**工具，scoped 注册遮不掉 → 收窄改为「preset 控制 scoped + deny 精确遮全局」 | ✅ **有效**（「CORE 缺项就跳过」部分被 ADR-022 修订） |
 
 | [ADR-016](./ADR-016-enable-web-tools.md) | 给 QQ 会话加回联网工具（web_search / web_fetch）：玩梗需要时效信息 | ✅ **有效**（修订 ADR-010 的「裁掉联网」） |
 
@@ -31,7 +31,9 @@
 
 | [ADR-020](./ADR-020-autonomous-image.md) | 让模型自主决定发不发图：persona 显式授权 + 插件层节流（12 张/小时、15 秒间隔） | ✅ **有效** |
 
-| [ADR-021](./ADR-021-dsh-0-3-upgrade.md) | DSH 0.3.0-rc.2 升级适配：只动自研插件（工具注册表 API / tool-fs.applyPatch / 兼容范围），第三方插件原样保留 | ✅ **已落地**（待升级后真机验收） |
+| [ADR-021](./ADR-021-dsh-0-3-upgrade.md) | DSH 0.3 升级适配：只动自研插件（工具注册表 API / tool-fs.applyPatch / 兼容范围），第三方插件原样保留 | ✅ **已落地**（实际升级 `0.3.0-rc.3` 并完成真机验收，见 ADR-022） |
+
+| [ADR-022](./ADR-022-fail-closed-tool-surface.md) | 工具面收窄改为 fail-closed：缺官方/可选工具只告警、不再整体跳过 `restrict`；常驻监听 `tools/change`；权限层 v2 与卸载失效 | ✅ **现行**（修订 ADR-015 的缺项跳过策略） |
 
 ---
 
@@ -42,6 +44,7 @@
 - **ADR-014 = 现行**：官方 QQ Bot 协议迁移（已落地）。
 - **ADR-015 = 现行**：工具面收窄的正确语义（`restrict` 只遮全局工具）。
 - **ADR-021 = 现行**：DSH 0.3 升级适配；只改自研插件，第三方提供商插件不动。
+- **ADR-022 = 现行**：工具面收窄改为 fail-closed（2026-12-17 升级后实锤）。
 
 ## 读 ADR 的两个提醒
 
@@ -51,6 +54,7 @@
 ## 已补的缺口
 
 - 工具面收窄的正确实现 → ADR-015（2026-12-02）。
+- 工具面收窄的 fail-closed 修订 → ADR-022（2026-12-17）。
 
 ## 还缺的 ADR（已知）
 

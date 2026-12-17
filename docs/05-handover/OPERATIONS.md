@@ -1,6 +1,6 @@
 # 运维手册（OPERATIONS）
 
-> 适用环境：DSH `0.3.0-rc.2`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.20.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.1`
+> 适用环境：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.2`
 > 最后核对：**2026-12-17**（官方 QQ Bot 协议；旧 NapCat/OneBot 栈已彻底移除，只剩 git tag `napcat-final` 作考古，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）· 每条结论都可用文中命令复验
 > 读者：下一个接手这台机器的 Agent / 运维同学。**先读完第 1 节再动手。**
 > 架构与数据流看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)，本文只管「怎么操作、怎么排障」。
@@ -11,7 +11,7 @@
 
 | 事实 | 值 | 怎么验 |
 |---|---|---|
-| DSH 版本 | `0.3.0-rc.2` | `dsh --version` |
+| DSH 版本 | `0.3.0-rc.3` | `dsh --version` |
 | DSH_HOME | `/data/dsh` | 环境变量 / entrypoint |
 | profile 目录 | `/data/dsh/profiles/web` | `ls /data/dsh/profiles` |
 | 用户配置层 | `/data/dsh/profiles/web/cordis.patch.yml`（权限 600） | `ls -l` |
@@ -22,9 +22,9 @@
 | 重启方式 | **只能走 1Panel 面板**，不要在会话里 kill 进程 | — |
 | `/tmp` | **容器重启会清空** | 往 `/data/dsh/home` 写持久文件 |
 | `python3` | **不存在（只有 node）** | `which python3` → 空 |
-| Node | `v24.22.3` | `node -v` |
-| QQ 通道 | 官方插件 `@tencent-connect/dsh-qqbot 0.5.5`（peer：`@tencent-connect/qqbot-connector 1.2.0`） | `dsh --profile web --dump-config \| grep -A6 "id: im-qqbot"` |
-| QQ 上游 | **QQ 开放平台** `api.sgroup.qq.com`（出站 WebSocket，无需公网 IP） | 见 §5.8 的连接检查 |
+| Node | `v24.24.0` | `node -v` |
+| QQ 通道 | 官方插件 `@tencent-connect/dsh-qqbot 0.5.6`（peer：`@tencent-connect/qqbot-connector 1.2.0`） | `dsh --profile web --dump-config \| grep -A6 "id: im-qqbot"` |
+| QQ 上游 | **QQ 开放平台** `api.bot.qq.com`（出站 WebSocket，无需公网 IP） | 见 §5.8 的连接检查 |
 | 机器人身份 | `appId` + `appSecret`（q.qq.com「开发设置」，Secret 只显示一次） | profile 的 `- id: im-qqbot` 段 |
 | 会话 id 形态 | `session-<uuid>`（**没有** `qqbot-` 前缀） | `ls /data/dsh/sessions/…QQ_msg--/` |
 | QQ 工作区 | `/data/dsh/home/Documents/deepseek-harness/QQ_msg` | `ls` |
@@ -159,7 +159,7 @@ console.log("tools:",n.size);console.log([...n].sort().join(" "));' <会话目�
 | 先查什么 | 命令 / 位置 | 处理 |
 |---|---|---|
 | **平台有没有投递** | 群里是否 **@ 了机器人**；私聊是否已与机器人发起过对话；QQ 开放平台控制台有没有事件记录 | 平台不推 = DSH 里什么都不会发生。`requireMention:false` 只是「收到后不过滤」，**不能让平台多推** |
-| 连接 | §5.8 的 `/proc/<pid>/net/tcp` 检查 | 没有到 `api.sgroup.qq.com` 的 ESTABLISHED = 没连上 |
+| 连接 | §5.8 的 `/proc/<pid>/net/tcp` 检查 | 没有到 `api.bot.qq.com` 的 ESTABLISHED = 没连上 |
 | 入站到没到 DSH | `ls -t /data/dsh/sessions/…QQ_msg--/` 有没有**新的 `session-*` 目录** | 没有新目录 = 事件没进来 |
 | 会话卡住 | 有目录但 `turn/start` 之后没有 `turn/end` | 看 §5.2 |
 | 准入是否拦掉 | `access.c2cMode` / `access.groupMode`（`open`/`allowlist`/`disabled`）、白名单里的 **OpenID** | OpenID ≠ QQ 号；拿不到就用**配对码**加 |
@@ -228,6 +228,10 @@ cd /tmp && dsh --profile web --dump-config | grep -n "^- id: preset-"   # 看该
 ```bash
 npm run verify:official            # 15 项检查，失败会给出下一步提示
 npm run verify:official -- --json  # 机器可读
+
+# 真机自检（具名路由在 DSH 0.3 默认要宿主鉴权；1Panel 部署带代理令牌）
+node scripts/verify-live.mjs              # 自动读 ONEPANEL_DSH_PROXY_TOKEN
+node scripts/verify-live.mjs --token ...  # 或显式传 1Panel 代理令牌（不要写进仓库/日志）
 ```
 
 检查内容：配置可组合 / 插件条目齐全（im-qqbot + 5 个自研插件）/ 无旧协议残留 / 版本可读 / 插件是软链（改代码即生效）/
@@ -261,7 +265,7 @@ for(const l of fs.readFileSync('/proc/'+pid+'/net/tcp','utf8').split('\n').slice
 
 | 看到什么 | 含义 |
 |---|---|
-| `43.159.235.46` 或 `43.128.17.194` | ✅ 连上了（`api.sgroup.qq.com` 的两个解析地址） |
+| `43.154.252.109` 或 `43.129.139.74` | ✅ 连上了（`api.bot.qq.com` 的两个解析地址；以本机解析为准） |
 | 什么都没打印 | ❌ 没连上 → 查 §5.6 凭证 |
 | 时有时无 | 连接抖动 → 查凭证是否被重置、机器人是否被停用 |
 
@@ -296,6 +300,13 @@ console.log('含 terminal_open:', last?.includes('terminal_open'),
 ```
 
 判据：**出现 `terminal_open` / `bash` / `subagent` = 没收窄**（期望 22 项，见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md)）。
+
+**特殊情况：工具面 21 项且缺 `qqbot_send_file`。** 这不是 whale 没收窄——是官方插件 `@tencent-connect/dsh-qqbot`（0.5.5 / 0.5.6 均只 `inject ['agents']`）在 DSH 0.3 首启时可能在 `tools` 就绪前跑完 `apply`，把 `qqbot_send_file` 静默跳过。whale 0.21.0 起即使缺它也会照常收窄（见 [ADR-022](../04-explanation/decisions/ADR-022-fail-closed-tool-surface.md)）。恢复：
+
+```
+插件面板把 @tencent-connect/dsh-qqbot 关→开（或 plugin_manager set_bundle off→on）；
+发一条 QQ 消息后看最新 header 是否回到 22 项。
+```
 
 > ⚠️ **本事件只在 header 变化时追加**（`reason: initial/resume/change/series`），不是每轮都写。所以：改完配置要**再发一条消息**才会出现新 header；只看得到一份旧的是正常的。
 
@@ -459,8 +470,15 @@ meow-memory  ──> 独立（工作区记忆库）
 ### 10.3 升级耦合
 
 0.3 的兼容性预检读插件 manifest 的 `engines.dsh`（没有则读 `@deepseek-ai/dsh-*` peer 范围，均按 SemVer `includePrerelease` 判断）。
-官方插件 `@tencent-connect/dsh-qqbot 0.5.5` 没有 `engines.dsh`，其 DSH peer 范围 `>=0.1.0-rc.6` 包含 `0.3.0-rc.2`；但它的 `dsh.compatibility.dshReleases` 只验证到 `0.2.0-rc.2`——升级前后都要跑一遍 §5.8。
-升级前：备份 `cordis.patch.yml`。用户明确「只更新自研插件」，第三方插件与官方插件均未在本次调整中改动。
+官方插件 `@tencent-connect/dsh-qqbot 0.5.6` 没有 `engines.dsh`，其 DSH peer 范围 `>=0.1.0-rc.6` 包含 `0.3.0-rc.3`；但它的 `dsh.compatibility.dshReleases` 只验证到 `0.2.0-rc.2`——升级前后都要跑一遍 §5.8（并注意下面这条启动时序问题）。
+
+**2026-12-17 升级后实测**：
+
+- DSH 实际升到 `0.3.0-rc.3`；自研六包 active。`verify:official` 15/15。
+- **官方插件首启漏注册 `qqbot_send_file`**：0.5.5/0.5.6 都只 `inject ['agents']`，DSH 0.3 启动时 `tools` 晚于 `agents` 就绪时会静默跳过工具注册 → QQ 会话工具面 51 项（whale 0.20.0 因缺核心工具整轮跳过 restrict）。处理：重载 `@tencent-connect/dsh-qqbot`；whale 0.21.0 起缺项也照常收窄（只剩 21 项）。这是上游问题，每次重启后仍可能复现。
+- **具名路由鉴权**：DSH 0.3 下 `webServer.register` 不写 `auth` 默认 `required`；无凭据访问 `/dsh-qq-vault/*` 实测 401，1Panel 代理令牌（`x-1panel-dsh-token`）或浏览器会话 Cookie 才能访问。`scripts/verify-live.mjs` 已支持代理令牌；真机 15/15。
+- **第三方插件**：`dshmarket 1.73.6`、`dsh-relay 0.5.0`、`dsh-workspace-gate 0.1.1` 被 0.3 兼容预检禁用；用户决定 **dshmarket 等成熟后再更新**（1.88.4 于 2026-12-17T07:00Z 发布，24h 保护期到 2026-12-18T07:00Z）。`dsh-cost-meter 1.9.119` 可用；`pnpm-workspace.yaml` 里重复的 `dsh-cost-meter` 排除规则已合并。
+- 升级前：备份 `cordis.patch.yml`。用户明确「只更新自研插件」，第三方插件与官方插件均未在本次调整中改动代码。
 
 **当前没有任何 node_modules 补丁。** 用户明确否决打补丁（「我不希望通过补丁去调整」），历史补丁已完整还原并从仓库删除。
 
@@ -475,7 +493,7 @@ meow-memory  ──> 独立（工作区记忆库）
 | 仓库 | `https://github.com/Quisperc/dsh-qq-instruction`（**公开**，clone 不需要令牌） |
 | 插件市场索引 | `https://quisperc.github.io/dsh-qq-instruction/market/index.json` |
 | 索引托管 | GitHub Pages（`main` 分支 `/` 根目录，Pages 直接服务整个仓库） |
-| 已收录版本 | `dsh-qq-whale 0.20.0` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.1` |
+| 已收录版本 | `dsh-qq-whale 0.21.0` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.2`（索引随本地提交重新生成后生效） |
 | 安装 spec 形状 | `git+https://github.com/Quisperc/dsh-qq-instruction.git#<commit>&path:/packages/<包名>` |
 
 > 历史说明：仓库原先托管在私有 CNB（`cnb.cool/civer/…`，需令牌克隆）。**现在已不再需要连 CNB**，

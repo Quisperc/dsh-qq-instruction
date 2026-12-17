@@ -99,21 +99,24 @@ test('hideTools：只 deny 全局工具（scoped 注册遮不掉，也不该遮�
   assert.equal('allow' in filter, false, '不要用 allow：未知/未注册名字会让 restrict 抛错');
 });
 
-test('hideTools：preset 缺核心工具时不动手（那是 preset 配错，遮也没用）', () => {
-  let called = false;
+test('hideTools：缺官方工具时仍收窄，只报告 missingCore（不再整体跳过）', () => {
+  // 2026-12-17：官方 dsh-qqbot 启动时漏注册 qqbot_send_file，旧逻辑让收窄整体跳过，
+  // QQ 会话可见工具从 22 涨到 51。缺项只该告警，当前能遮多少遮多少。
+  let filter = null;
   const agent = {
     id: 'qqbot-1',
     ctx: {
       get: () => ({
-        definitions: (scope) => (scope === undefined ? [] : [{ name: 'read' }]),
-        restrict: () => { called = true; },
+        definitions: (scope) => (scope === undefined ? ['bash', 'gh_repo'] : ['read']).map((n) => ({ name: n })),
+        restrict: (f) => { filter = f; },
       }),
     },
   };
   const result = hideTools(agent);
-  assert.equal(result.ok, false);
-  assert.match(result.reason, /preset 缺少/);
-  assert.equal(called, false);
+  assert.equal(result.ok, true);
+  assert.deepEqual([...filter.deny].sort(), ['bash', 'gh_repo']);
+  assert.ok(result.missingCore.includes('qqbot_send_file'), '缺的官方工具应上报');
+  assert.equal(result.missingCore.includes('read'), false, '可见的 scoped 工具不算缺');
 });
 
 test('hideTools：优先用 tools.getAll(scope)（DSH 0.3 的 tool registry API）', () => {
@@ -184,6 +187,35 @@ test('hideToolsAtFirstStep：名单不变不重复 restrict，名单变了才重
   assert.equal(restricted, 2, '名单变化后应重新应用');
 });
 
+test('hideToolsAtFirstStep：deny 变空时撤掉旧 restrict 层（不残留旧 deny）', async () => {
+  let allowNow = [...DEFAULT_ALLOW];
+  let restricted = 0;
+  let restored = 0;
+  let handler = null;
+  const globals = ['bash'];
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
+  const agent = {
+    id: 'qqbot-deny-empty',
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
+        restrict: () => { restricted += 1; return () => { restored += 1; }; },
+      }),
+      on: (event, fn) => { if (event === 'agent/pre-step') handler = fn; return () => {}; },
+    },
+  };
+  const ctx = { logger: { info: () => {}, warn: () => {} } };
+  hideToolsAtFirstStep(agent, DEFAULT_ALLOW, ctx, () => ({ mode: 'hide', allowTools: allowNow }));
+  await handler({}, async () => ({}));
+  assert.equal(restricted, 1, '首次应遮掉 bash');
+
+  // 把 bash 加回白名单：deny 变空，旧 restrict 层必须撤掉
+  allowNow = [...DEFAULT_ALLOW, 'bash'];
+  await handler({}, async () => ({}));
+  assert.equal(restricted, 1, 'deny 为空时不应再装新 restrict');
+  assert.equal(restored, 1, '旧 restrict 层应被撤掉');
+});
+
 test('hideToolsAtFirstStep：热配置切到 guard 后跳过隐藏', async () => {
   let restricted = 0;
   let handler = null;
@@ -235,6 +267,37 @@ test('installAgentGuard：mode=guard 只装 guard，不挂 pre-step', () => {
   handler({ agent: qq.agent });
   assert.equal(qq.guards.length, 1);
   assert.equal(preStep, 0);
+});
+
+test('installAgentGuard：agent/created 时已能收窄就立刻收窄（不等首个 pre-step）', () => {
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write', 'web_search', 'web_fetch'];
+  const globals = ['memory_search', 'memory_read', 'memory_remember', 'memory_update', 'memory_project',
+    'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'qq_voice', 'share_post',
+    'image_send', 'sticker_manage', 'image_generate', 'bash', 'gh_repo'];
+  const filters = [];
+  const agent = {
+    id: 'session-created-hide',
+    session: { id: 'session-created-hide', header: { agentPreset: 'qq' } },
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
+        restrict: (f) => { filters.push(f); return () => {}; },
+        guard: () => () => {},
+      }),
+      on: () => () => {},
+    },
+  };
+  let handler;
+  const ctx = {
+    on: (event, fn) => { if (event === 'agent/created') handler = fn; },
+    effect: (fn) => fn,
+    get: (n) => (n === 'agents' ? { list: () => [] } : undefined),
+    logger: { info: () => {}, warn: () => {} },
+  };
+  installAgentGuard(ctx, { readConfig: () => ({ mode: 'hide', allowTools: DEFAULT_ALLOW }) });
+  handler({ agent });
+  assert.equal(filters.length, 1, 'agent/created 应当立刻收窄');
+  assert.deepEqual([...filters[0].deny].sort(), ['bash', 'gh_repo']);
 });
 
 test('installAgentGuard：mode=off 与空白名单都不动手', () => {
@@ -357,14 +420,18 @@ test('可选工具缺失时自动降级，不让收窄整体失效', async () =>
   assert.equal(result.denied.includes('qq_voice'), false, '没注册的可选工具不该进 deny');
 });
 
-test('核心工具缺失时拒绝动手（宁可不动也不削成残废）', async () => {
-  const { agent } = fakeAgent('session-core-1', { defs: ['bash', 'read'] });
+test('核心工具缺失时仍收窄（只 warn，不放弃）', async () => {
+  const { agent } = fakeAgent('session-core-1', {
+    defs: ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'],
+    globalDefs: ['bash', 'memory_search'],
+  });
   const result = hideTools(agent, [...CORE_ALLOW, 'qq_voice']);
-  assert.equal(result.ok, false);
-  assert.match(result.reason, /核心工具/);
+  assert.equal(result.ok, true);
+  assert.ok(result.denied.includes('bash'));
+  assert.ok(result.missingCore.includes('qqbot_send_file'));
 });
 
-test('tools/change：注册完成后补一次收窄，成功后解绑', async () => {
+test('tools/change：注册后即时收窄，并持续跟随清单变化', async () => {
   // agent-loop 的顺序是 tools.resolve() → assemble() → pre-step，
   // 所以在 pre-step 里 restrict 只对下一个 step 生效；首个 step 必须靠 tools/change 补。
   const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
@@ -378,7 +445,8 @@ test('tools/change：注册完成后补一次收窄，成功后解绑', async ()
     ctx: {
       get: () => ({
         definitions: (scope) => (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n })),
-        restrict: () => { restrictCalls += 1; return () => {}; },
+        // 官方 restrict 层变化也会触发 tools/change；这里故意回放，验证 busy 防重入。
+        restrict: () => { restrictCalls += 1; onChange?.(); return () => { onChange?.(); }; },
         guard: () => () => {},
       }),
       on: (event, fn) => {
@@ -402,7 +470,11 @@ test('tools/change：注册完成后补一次收窄，成功后解绑', async ()
     'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'qq_voice', 'bash'];
   onChange();
   assert.equal(restrictCalls, 1, 'tools/change 应补一次 restrict');
-  assert.equal(toolsChangeOff, 1, '成功后应解绑，不在热路径常驻');
+  assert.equal(toolsChangeOff, 0, '成功后保持监听，供后续工具注册变化重算');
+  // 新增一个不在白名单的全局工具：应立刻重算并遮掉
+  globals = [...globals, 'terminal_open'];
+  onChange();
+  assert.equal(restrictCalls, 2, '新注册的非白名单全局工具也应被遮');
 });
 
 test('重载后替换旧权限层：旧 guard 的 deny 不会把新工具永久遮住', async () => {
@@ -453,4 +525,33 @@ test('重载后替换旧权限层：旧 guard 的 deny 不会把新工具永久�
   assert.ok(disposed >= 1, '旧层必须被拆除');
   assert.equal(typeof agent[Symbol.for('dsh-qq-whale.layers')], 'object', '层信息登记在 agent 上');
   assert.equal(typeof agent[Symbol.for('dsh-qq-whale.layers')].guardDispose, 'function', 'guard 拆除函数已登记');
+});
+
+test('插件卸载后重载：guard 已撤、指纹失效，重新装回 guard', () => {
+  let guardCalls = 0;
+  const agent = {
+    id: 'session-reload-guard',
+    session: { id: 'session-reload-guard', header: { agentPreset: 'qq', cwd: '/tmp' } },
+    ctx: {
+      get: () => ({
+        definitions: (scope) => (scope === undefined ? ['bash'] : ['read', 'bash']).map((n) => ({ name: n })),
+        restrict: () => () => {},
+        guard: () => { guardCalls += 1; return () => {}; },
+      }),
+      on: () => () => {},
+    },
+  };
+  let cleanup;
+  const mkCtx = () => ({
+    on: (event, fn) => { if (event === 'agent/created') fn({ agent }); return () => {}; },
+    effect: (fn) => { cleanup = fn(); },
+    get: (n) => (n === 'agents' ? { list: () => [] } : undefined),
+    logger: { info: () => {}, warn: () => {} },
+  });
+  const readConfig = () => ({ mode: 'hide', allowTools: DEFAULT_ALLOW });
+  installAgentGuard(mkCtx(), { readConfig });
+  assert.equal(guardCalls, 1);
+  cleanup();
+  installAgentGuard(mkCtx(), { readConfig });
+  assert.equal(guardCalls, 2, '卸载后重载必须重新装 guard（指纹已失效）');
 });

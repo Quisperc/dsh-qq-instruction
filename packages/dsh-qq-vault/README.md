@@ -245,21 +245,22 @@ scope；我们只是把字节落到备份目录，属于部署级操作，用 ow
 
 ### 鉴权
 
-插件具名路由在 DSH 鉴权层**之前**被处理（`/api/*` 回 401，而 `/dsh-qq-vault/*` 回 200），所以自带两道闸：
+鉴权分两层，取决于宿主版本：
 
-1. 同源校验（`Origin`/`Referer` 与 `Host` 必须一致）；
-2. `ctx.get('connection').browserAuth.isAuthenticated(req, secure)` —— **请求期惰性取**，
-   所以 `inject` 不声明 `connection`（桌面端/老版本没有鉴权层时要能降级）。
+- **DSH 0.3 起**：`webServer.register()` 省略 `auth` 默认 `required`，具名路由也先过宿主鉴权
+  （实测无凭据访问 `/dsh-qq-vault/*` 返回 401，而不是 404）。1Panel 部署用 `x-1panel-dsh-token`
+  代理令牌放行，浏览器用登录 Cookie。`connection.browserAuth` API 在 0.3 中已不存在，
+  插件的 `browserAuthOf()` 拿不到时只做同源校验并告警一次，授权交由宿主兜底。
+- **DSH 0.2 时代**：具名路由在 `/api` 鉴权层之前被处理，所以插件自带两道闸：
+  1. 同源校验（`Origin`/`Referer` 与 `Host` 必须一致）；
+  2. `connection.browserAuth.isAuthenticated(req, secure)`（请求期惰性取，`inject` 不声明 `connection`）。
 
-拿不到 `browserAuth` 时只做同源校验并告警一次。
-
-> 本机 `ONEPANEL_DSH_AUTH_PROXY=1` 时，`browserAuth.isAuthenticated` 直接返回 true——
-> 鉴权由前面的 Caddy 负责，这是环境行为，不是本插件放水。
+无论哪层，插件都保留同源校验；`/api` 的上传路由走 Connection 的 owner Peer 鉴权。
 
 ### 启动自检与启动清理
 
 注册完路由后：取 `webServer.getOrigin()` 发一次 `GET /capabilities`，把状态码写进日志
-（`401` 属正常：自检无会话凭据，说明路由已挂上；`404` 才是"没注册"）。
+（DSH 0.3 下 `401` 属正常：自检无会话凭据，说明路由已挂上；`404` 才是"没注册"）。
 
 同时清理备份目录里超过 7 天的包（只认 `qqbot-vault-*.tar.gz`，永远保留最新一个）。
 
@@ -278,7 +279,7 @@ window.__ModuleLoader__.load({ id: 'dsh-qq-vault', factory: (require) => module.
 - 注册与渲染各包一层 try/catch：注册失败就什么也不挂，渲染异常只显示一行提示，
   **绝不让 React 树崩**（compose 失败会放大成全站白屏）；
 - 数据走 `fetch('/dsh-qq-vault/*')`，GET + query，`credentials: 'same-origin'`；
-- 「导出」用 `<a download>` 直连 `/export?...`（浏览器带 cookie，能过 browserAuth）；
+- 「导出」用 `<a download>` 直连 `/export?...`（浏览器带登录 Cookie，能过宿主鉴权）；
 - 「上传」用 `fetch('/api/dsh-qq-vault/upload', {method:'POST', body: File})`，
   `content-type: application/octet-stream`；成功后把返回的绝对路径填进输入框；
   **只有 `capabilities.upload.supported === true` 才渲染这个控件**，
@@ -330,14 +331,14 @@ VAULT_LIVE=1 node --test test/live.mjs  # 6 项（需重启后跑，见下）
 |---|---|---|
 | 真实浏览器里点击上传、大文件、网络中断 | ❌ 未验证 | handler 有单测，浏览器端只做了静态契约测试 |
 | `connection.fetch.register` 在真实宿主上是否接受本路径 | ⚠️ 待真机 | 路径规则是「`/api` 下绝对路径」，与官方 file-upload 一致 |
-| `browserAuth` 实际调用 | ⚠️ 未验证 | 本机 `ONEPANEL_DSH_AUTH_PROXY=1` 时它首行即放行，鉴权由 Caddy 承担 |
+| DSH 0.3 宿主鉴权 | ✅ 真机 | 无凭据 401；带 1Panel 代理令牌 `verify-live` 15/15、本包 live 6/6；浏览器 Cookie 路径由宿主负责，未单独抓包 |
 | `plugins.bundle.config` slot 的渲染位置 | ⚠️ 未验证 | keyed slot 的实际落点由 DSH 决定 |
 | 真实 WAL 库的 `VACUUM INTO` | ⚠️ 未验证 | 测试走的是 raw-copy 回退分支 |
 | 过期确认码在浏览器里的文案 | ✅ 有单测 | 错误码区分 expired/used/mismatch/invalid |
 
 ## 七、已知限制
 
-- **只能 GET**、**不能从浏览器上传**——都是平台限制（见上）。
+- 具名路由**只能 GET**；浏览器上传走单独的 `/api` POST 路由，且只在 `capabilities.upload.supported === true` 时渲染（本机为 true；真实浏览器上传交互未验证）。
 - 只碰三个插件段；导入只写 profile 的 `cordis.patch.yml`、记忆库、人格真源，且必须显式确认 + 有效 token。
 - 记忆库导入是**改名为 `.bak-vault-<ts>`** 而非删除；回滚把备份改回原名即可。
 - 版本闸按**主次版本**比较（`0.2.2-rc.3 → 0.2`），跨版本需 `force=1`。

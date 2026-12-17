@@ -4,6 +4,34 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.10.0] - 2026-12-17（DSH 0.3.0-rc.3 升级后真机验收 + 工具面收窄加固）
+
+### Changed — dsh-qq-whale 0.21.0
+- **工具面收窄改为 fail-closed**：缺白名单/官方工具时不再整体跳过 `restrict`，只告警缺失项，仍按当前实际全局工具面 `deny`。修复 DSH `0.3.0-rc.3` 首启官方插件漏注册 `qqbot_send_file` 时 QQ 会话工具面从 **22 项膨胀到 51 项**（ADR-022）
+- 常驻监听 `tools/change`（含 busy 防重入）：工具注册/注销后即时重算；指纹包含白名单 + deny 集合
+- 识别到 QQ 会话立即尝试收窄（`agent/created` 与重载 retrofit 都执行），不再等首个 `pre-step`
+- 插件卸载时让存量 agent 的层指纹失效；权限层升到 v2，热重载会拆旧层重装 guard（修复「卸载后 guard 已撤、重载时指纹相同不再重装」）
+- 规则调整：`CORE_ALLOW` 仅用于缺失诊断（warn），不再阻断收窄；`OPTIONAL_ALLOW` 自动降级不变
+
+### Changed — 验收脚本与文档
+- `scripts/verify-live.mjs`：适配 DSH 0.3 具名路由宿主鉴权，支持 `--token` / `ONEPANEL_DSH_PROXY_TOKEN` 发送 `x-1panel-dsh-token`；vault 配置项改用现行 id（`im-qqbot.appId`、`persona.source`）；真机 **15/15**
+- `dsh-qq-vault 0.7.2`（无运行时改动）：`test/live.mjs` 同样支持代理令牌；README 修订 DSH 0.3 鉴权说明（具名路由默认 required，`browserAuth` API 已不存在）
+- `scripts/verify-official.mjs` 基线更新：DSH `0.3.0-rc.3`、官方插件 `0.5.6`（15 项全过）
+- 文档基线全量更新为 DSH `0.3.0-rc.3` / 官方 `0.5.6` / whale `0.21.0` / vault `0.7.2` / meow-memory `0.35.x` / `@perrylink/dsh-github 0.7.37`；工具面与 whale-guard 文档同步 fail-closed 语义；运维手册补充官方插件启动漏注册工具、具名路由鉴权、第三方插件状态
+- 新增 [ADR-022](./docs/04-explanation/decisions/ADR-022-fail-closed-tool-surface.md)；更新 [ADR 索引](./docs/04-explanation/decisions/README.md) 与 ADR-021 状态
+
+### Verification
+- 单测：whale 80（79 pass / 1 skip）/ vault 100（94 / 6 skip）/ voice 81 / share 75 / image 26，0 fail
+- `verify:official` 15/15；真机 QQ 会话 `session-69924a19…` 最新 `request/header` = 22 项（不含 `apply_patch`）
+- 真机 QQ 验收：10:38Z 文本「活着呢」；10:52–10:54Z 文本与 4 次 `read_image` 均成功（官方通道 + 工作区读图正常）
+- 真机 `verify-live` 15/15（带 1Panel 代理令牌）；`dsh-qq-vault` live 6/6
+- 升级后第三方：dshmarket 1.73.6 / dsh-relay 0.5.0 / dsh-workspace-gate 0.1.1 被 0.3 兼容预检禁用；dshmarket 等成熟后再更新（用户决定），pnpm-workspace 重复排除规则已合并
+
+### 待办 / 已知问题
+- 官方 `@tencent-connect/dsh-qqbot` 0.5.5/0.5.6 仍只 `inject ['agents']`，DSH 重启后首启可能漏注册 `qqbot_send_file`；重载该 bundle 可恢复，待官方修（whale 已保证此时仍收窄）
+- `dshmarket` 更新暂缓（1.88.4 于 2026-12-17T07:00Z 发布，24h 保护期到 2026-12-18T07:00Z 后）
+- 升级后真机尚未逐项触发：`share_post`、`image_send`/`image_generate`、`qq_voice`（工具在位、单测通过；最近实调在升级前）
+
 ## [2.9.0] - 2026-12-17（DSH 0.3.0-rc.2 升级适配：只动自研插件）
 
 ### Changed — 自研插件适配 DSH 0.3.0-rc.2

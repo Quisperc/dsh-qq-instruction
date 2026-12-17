@@ -1,6 +1,6 @@
 # QQBot 架构说明（写给完全不懂的人）
 
-> 适用环境：DSH `0.3.0-rc.2`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.20.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.1`
+> 适用环境：DSH `0.3.0-rc.3`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · `@tencent-connect/dsh-qqbot 0.5.6` + `dsh-qq-whale 0.21.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.2`
 > 最后核对：**2026-12-17**（NapCat/OneBot 已完全移除，当前走**官方 QQ Bot 协议**；旧栈冻结在 tag `napcat-final`，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)；DSH 0.3 适配见 [ADR-021](../04-explanation/decisions/ADR-021-dsh-0-3-upgrade.md)）
 > 读者：第一次接手这台机器的人／Agent。**读完这篇再动手**；操作细节在 [`OPERATIONS.md`](./OPERATIONS.md)。
 
@@ -15,7 +15,7 @@
         ▼
 ┌──────────────────────────────┐
 │  QQ 开放平台                  │   ② 平台判断这条消息推不推给机器人
-│  api.sgroup.qq.com            │      · 群里：**只推 @ 机器人的**（除非申请「全量群消息」）
+│  api.bot.qq.com               │      · 群里：**只推 @ 机器人的**（除非申请「全量群消息」）
 │                              │      · 私聊：只推已与机器人发起过对话的用户
 └──────────┬───────────────────┘
            │ ③ 出站 WebSocket（机器人主动连平台，**不需要公网 IP**）
@@ -23,12 +23,12 @@
 ┌──────────────────────────────┐
 │  dsh-qqbot（官方插件）         │   ④ 归一化消息、语音转文本、下载图片
 │  @tencent-connect/           │   ⑤ 按「群/人」找会话，没有就新建一个 agent
-│   dsh-qqbot 0.5.5            │      会话 id = session-<uuid>，header.agentPreset=qq
+│   dsh-qqbot 0.5.6            │      会话 id = session-<uuid>，header.agentPreset=qq
 └──────────┬───────────────────┘
            │ ⑥ ctx.agents（DSH 的 Agent 运行时）
            ▼
 ┌──────────────────────────────┐
-│  DSH（0.3.0-rc.2, :3080）     │   ⑦ preset `qq` 决定「挂哪些插件、带什么系统提示」
+│  DSH（0.3.0-rc.3, :3080）     │   ⑦ preset `qq` 决定「挂哪些插件、带什么系统提示」
 │  ├─ preset qq（whale 提供）    │   ⑧ dsh-qq-whale 收窄工具面（白名单 22 项）
 │  ├─ 工具与记忆（meow-memory）  │   ⑨ 调模型生成回复
 │  └─ LLM：deepseek-official/  │
@@ -55,15 +55,15 @@
 | 部件 | 版本 | 负责 | **不负责** |
 |---|---|---|---|
 | **QQ 开放平台** | — | 消息投递、@ 判定、权限与审核、语音自带 ASR | 不跑任何我们的代码 |
-| **`@tencent-connect/dsh-qqbot`**（官方插件） | `0.5.5`（peer：`@tencent-connect/qqbot-connector@1.2.0`） | 连平台、收发消息、语音转文本、下载图片/文件、发语音/文件/图片、OpenID 白名单与配对码 | 不管人格、不管工具收窄、不往 DSH 的工作区分组注册会话 |
-| **`dsh-qq-whale`**（自研） | `0.20.0` | 提供 preset `qq`；承载人设卡（preset 的 `persona.prefix`，约 4.9k 字）；把工具面收窄到 **22 项**（scoped 校验 + 全局 `deny`）；新会话自动归入 `QQ_msg` 工作区 | 不管收发、不做 TTS、不改别的插件配置 |
+| **`@tencent-connect/dsh-qqbot`**（官方插件） | `0.5.6`（peer：`@tencent-connect/qqbot-connector@1.2.0`） | 连平台、收发消息、语音转文本、下载图片/文件、发语音/文件/图片、OpenID 白名单与配对码 | 不管人格、不管工具收窄、不往 DSH 的工作区分组注册会话 |
+| **`dsh-qq-whale`**（自研） | `0.21.0` | 提供 preset `qq`；承载人设卡（preset 的 `persona.prefix`，约 4.9k 字）；把工具面收窄到 **22 项**（scoped 缺项只告警 + 全局 `deny`，缺工具不再跳过）；新会话自动归入 `QQ_msg` 工作区 | 不管收发、不做 TTS、不改别的插件配置 |
 | **`dsh-qq-core`**（自研） | `0.1.1` | QQ REST/媒体下载/peer 反查的通用底座，被 `share` 与 `image` 复用；自身不注册工具、没有插件条目 | 不含业务、不含配置 |
 | **`dsh-qq-share`**（自研） | `0.1.4` | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 不管别的域名/平台（provider 可扩展） |
 | **`dsh-qq-image`**（自研） | `0.3.1` | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图；发送节流 | 不自动扫描收图（默认关，由模型 `collect`） |
 | **`dsh-qq-voice`**（自研） | `0.5.1` | TTS 合成：文本 → WAV 落盘 `QQ_msg/voice-out/` → 返回路径；**不发送** | 不直接发消息（发送交 `qqbot_send_file`） |
-| **`dsh-qq-vault`**（自研） | `0.7.1` | 逐项备份/恢复：`im-qqbot`/`whale`/`voice` 配置 + 人格卡 | 不提供任何运行时功能；配置键清单以插件 `lib/items.js` 为准 |
-| **meow-memory** | `0.32.x` | 跨会话记忆，按工作区存 `QQ_msg/.dsh-meow/memory.db` | 不区分群聊/私聊（同一份记忆） |
-| **DSH** | `0.3.0-rc.2` | Agent 运行时、会话存储、工具注册、Host 与 Web UI | 不直接连 QQ |
+| **`dsh-qq-vault`**（自研） | `0.7.2` | 逐项备份/恢复：`im-qqbot`/`whale`/`voice` 配置 + 人格卡 | 不提供任何运行时功能；配置键清单以插件 `lib/items.js` 为准 |
+| **meow-memory** | `0.35.x` | 跨会话记忆，按工作区存 `QQ_msg/.dsh-meow/memory.db` | 不区分群聊/私聊（同一份记忆） |
+| **DSH** | `0.3.0-rc.3` | Agent 运行时、会话存储、工具注册、Host 与 Web UI（含具名路由鉴权） | 不直接连 QQ |
 | **LLM** | `deepseek-official/deepseek-flash` | 生成回复 | — |
 
 **已彻底移除**：`@sputnikzaychik/dsh-qq-bot`（NapCat 通道）、旧 `dsh-qq-voice 0.3.x`（自建第二条 WS 发送）。
@@ -95,7 +95,7 @@ profile 里的配置块、软链与反代配置都已清理，`dump-config` **�
 | 项 | 在哪 |
 |---|---|
 | `appId` / `appSecret` | profile 的 `- id: im-qqbot` 段；AppSecret 在 [q.qq.com](https://q.qq.com) 机器人「开发设置」里，**只显示一次** |
-| 失效表现 | 连不上平台；`/proc/<pid>/net/tcp` 里看不到到 `api.sgroup.qq.com` 的 ESTABLISHED 连接 |
+| 失效表现 | 连不上平台；`/proc/<pid>/net/tcp` 里看不到到 `api.bot.qq.com` 的 ESTABLISHED 连接 |
 
 > 常见事故：把安装命令 `@tencent-connect/dsh-qqbot@latest` 粘进了 `appSecret` 字段。**密钥应是 32 位左右的随机串**，不是包名。
 
@@ -198,9 +198,9 @@ node -e "const z=require('node:zlib'),f=require('fs');process.stdout.write(z.zst
 ## 9. 出问题时按这个顺序查
 
 1. **平台有没有投递**：群里是否 @ 了？私聊是否已发起过对话？QQ 开放平台控制台有没有事件记录？
-2. **连接是否活着**：`/proc/<pid>/net/tcp` 里有没有到 `api.sgroup.qq.com`（43.159.235.46 / 43.128.17.194）的 ESTABLISHED —— 详见 [`OPERATIONS.md` §5.8](./OPERATIONS.md)
+2. **连接是否活着**：`/proc/<pid>/net/tcp` 里有没有到 `api.bot.qq.com` 的 ESTABLISHED（域名解析结果以本机为准）—— 详见 [`OPERATIONS.md` §5.8](./OPERATIONS.md)
 3. **入站到没到 DSH**：`QQ_msg` 工作区下有没有新的 `session-*` 目录？有目录没回合 = 卡在建 agent。
-4. **工具面对不对**：最新 `request/header` 里工具数应为 **16**；出现 `terminal_open`/`bash`/`subagent` 就是没收窄（成因见 [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)）。
+4. **工具面对不对**：最新 `request/header` 里工具数应为 **22**；出现 `terminal_open`/`bash`/`subagent` 就是没收窄（成因见 [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)；缺工具不再导致跳过见 [ADR-022](../04-explanation/decisions/ADR-022-fail-closed-tool-surface.md)）。若只有 21 项且缺 `qqbot_send_file`，是官方插件首启漏注册——按 OPERATIONS §5.8 重载 `@tencent-connect/dsh-qqbot`；此时收窄仍生效。
 5. **人格对不对**：系统提示里有没有「你是群里的聊天搭子」与大肥鱼人设卡（两段都应在）。
 
 > 别在运行中的会话里 kill 主进程：容器会跟着停。要重启请在 1Panel 面板操作。
@@ -223,3 +223,5 @@ node -e "const z=require('node:zlib'),f=require('fs');process.stdout.write(z.zst
 | 7 | **会话自动归组** | 新会话直接进 `QQ_msg` 工作区，不掉「未分组」 | `storages/workspace.json` 的 `tables.workspaces["3106434f…"].sessionIds` 含该会话 id |
 
 **未逐一真机验证**（官方插件有配置项，但没测过）：图片理解（`vision.*` + `qqbot_describe_image`）、文件/视频接收上限（`media.*`）、主动推送（`proactiveDelivery`）、配对码绑定流程。写这些能力时要标「具备配置项，未验证」。
+
+> **2026-12-17 DSH 0.3.0-rc.3 升级后复验**：文字消息、入站图片 `read_image`（4 次）正常；`verify:official` 15/15；真机 `verify-live` 15/15（带 1Panel 代理令牌）；`dsh-qq-vault` live 6/6。升级后未重新触发 `share_post` / `image_send` / `image_generate` / `qq_voice` 的真机调用——这些目前只有升级前实测与当前单测/工具在位作为证据。

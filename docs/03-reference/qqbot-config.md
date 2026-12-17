@@ -1,6 +1,6 @@
 # 配置参考：QQBot 配置归属、交互约束与需求映射
 
-> 截至 **2026-12-17**：`@tencent-connect/dsh-qqbot 0.5.5` · whale 0.20.0 · voice 0.5.1 · vault 0.7.1 · core 0.1.1 · share 0.1.4 · image 0.3.1 · DSH `0.3.0-rc.2`（兼容 `>=0.2.2-rc.5 <0.4.0`）。
+> 截至 **2026-12-17**：`@tencent-connect/dsh-qqbot 0.5.6` · whale 0.21.0 · voice 0.5.1 · vault 0.7.2 · core 0.1.1 · share 0.1.4 · image 0.3.1 · DSH `0.3.0-rc.3`（兼容 `>=0.2.2-rc.5 <0.4.0`）。
 >
 > 本文不是「字段字典」，而是回答四个问题：**这个键归谁管、它和别的键有什么硬约束、用户的哪个需求落在哪、改完怎么验**。
 > 字段默认值全部来自各插件 `lib/config.js` 源码。
@@ -122,7 +122,7 @@
 | 键 | 默认 | 现值 | 说明 |
 |---|---|---|---|
 | `mode` | `hide` | 默认 | `off`（全放行）/ `guard`（只拦不藏）/ `hide`（藏 + 拦） |
-| `allowTools` | 22 项 | 默认 | 白名单；名字必须真实注册，可选工具缺失自动降级（见 §4.4） |
+| `allowTools` | 22 项 | 默认 | 白名单；CORE 缺项只告警、OPTIONAL 缺项自动降级，**不会**让收窄整体跳过（ADR-022；见 §4.4） |
 
 **白名单 22 项**：`qqbot_send_file`、`qq_voice`、`share_post`、`image_send`、`sticker_manage`、`image_generate`、`read`、`write`、`edit`、`read_image`、`ask_user_question`、`todo_write`、`web_search`、`web_fetch`、`memory_search`、`memory_read`、`memory_remember`、`memory_update`、`memory_project`、`memory_find_similar`、`memory_dream`、`memory_home`。
 
@@ -308,7 +308,7 @@ npm run verify:official
   config:
     allowTools: [ ...原 22 项..., skill ]
 ```
-> `skill` 需要 DSH 已注册该工具；`allowTools` 里的名字必须在范围内真实注册，否则会被自动剔除并告警（`web_search`/`web_fetch` 已在默认 22 项里）。
+> `skill` 需要 DSH 已注册该工具；`allowTools` 里写未注册的名字不会让收窄整体失败（deny 只遮已注册全局名，CORE 缺项只 warn），但 guard 会放行同名工具，所以仍应确认该工具真的存在（`web_search`/`web_fetch` 已在默认 22 项里）。
 
 ### 换语音产物目录
 ```yaml
