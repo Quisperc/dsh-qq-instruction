@@ -20,7 +20,7 @@
 # ① 旧机：导出（配置 + 人格 + 记忆，逐项可选）
 node scripts/export-config.mjs --out /tmp/qqbot-backup.tar.gz
 
-# ② 新机：装 DSH → 装四个插件（见 installation.md）
+# ② 新机：装 DSH → 装自研插件（见 installation.md）
 
 # ③ 新机：导入（会自动先备份现有配置）
 node scripts/import-config.mjs --in /tmp/qqbot-backup.tar.gz

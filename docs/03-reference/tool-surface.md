@@ -1,6 +1,6 @@
 # QQ 会话的工具面（tool surface）
 
-> 截至 **2026-12-02**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.16.x`。
+> 截至 **2026-12-17**，官方 QQ Bot 协议：`@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.20.0` + DSH `0.3.0-rc.2`。
 > 本文回答一个问题：**QQ 群/私聊里，那条鱼能用哪些工具？看得见与用得了有什么区别？**
 
 > 🕚 **旧版说明（NapCat/OneBot 时代）已作废**：`qqbot`/`qq_draw`/`qq_sticker`/`qq_voice`/`qq_history`/`qq_websearch` 等工具随旧插件一起移除。若在别处看到 25 项白名单，那是历史记录。
@@ -9,10 +9,10 @@
 
 ## 1. 一句话结论
 
-**工具面 22 项 = 它能执行的 = 它能看见的**（14 全局白名单 + 4 项由 preset 提供的 scoped 之外的差异见下）（默认 `mode: hide`）。
+**工具面 22 项 = 它能执行的 = 它能看见的**（8 项 preset 提供的 scoped + 14 项全局白名单，默认 `mode: hide`）。
 
 > ⚠️ **关键语义（ADR-015）**：`tools.restrict` **只能遮"全局注册"的工具**，遮不掉 agent scope 里的 scoped 注册。
-> 工具面 = **preset 提供的 scoped 工具**（read/write/edit/read_image/ask_user_question/todo_write，由 preset 的 `plugins` 列表决定）
+> 工具面 = **preset 提供的 scoped 工具**（read/write/edit/read_image/ask_user_question/todo_write/web_search/web_fetch，由 preset 的 `plugins` 列表决定）
 > + **宿主全局工具**（记忆、QQ 官方、GitHub、终端、会话查询、ralph…，用 deny 精确遮掉白名单外的）。
 > 想减少前者只能改 preset；后者由 whale 的 deny 名单负责。机制的完整说明见 [`whale-guard.md`](./whale-guard.md)。
 执行期由 `tools.guard()` 兜底：白名单外的调用即使被发起也会被拒。
@@ -30,7 +30,7 @@
 
 - `restrict` 要求**名单里每个名字都已注册**；缺一个就整体跳过（**绝不用缩水名单**，否则会把工具面误删成一两项——2026-11-14 真实事故缩到 8 个）。
 - 换官方协议后，旧白名单里 `qq_draw`/`qq_sticker` 等名字已不存在。**2026-12-02 已改为 deny 模式**：只 deny 实际存在的全局工具，缺名字不会导致整体跳过。
-- 白名单分两层：`CORE_ALLOW`（15，缺了就别动手）+ `OPTIONAL_ALLOW`（1，`qq_voice`，缺了自动降级）。
+- 白名单分两层：`CORE_ALLOW`（15，缺了就别动手）+ `OPTIONAL_ALLOW`（7：`qq_voice`、`web_search`、`web_fetch`、`share_post`、`image_send`、`sticker_manage`、`image_generate`，缺了自动降级）。
 
 > 实现：`packages/dsh-qq-whale/lib/agent-guard.js`；白名单定义：`lib/config.js` 的 `DEFAULT_ALLOW`。
 
@@ -59,14 +59,15 @@ agent.session.header.agentPreset === 'qq'
 | **记忆** | `memory_search` `memory_read` `memory_remember` `memory_update` `memory_project` `memory_find_similar` `memory_dream` `memory_home` | `meow-memory` 按工作区存放，群聊私聊共用一份 |
 
 **刻意不在白名单**（模型连 schema 都看不到）：
-`bash` · `terminal_*` · `glob` · `grep` · `subagent*` · `workflow` · `ralph` · `schedule_*` · `session_*` · `gh_*` · `pr_*` · `issue_*` · `job_*` · `goal` · `plan` · `skill` · `present` · `plugin_manager` · `create_worktree` · `workspace_gate` · `user_terminal_*`
+`bash` · `terminal_*` · `glob` · `grep` · `subagent*` · `workflow` · `ralph` · `schedule_*` · `session_*` · `gh_*` · `pr_*` · `issue_*` · `job_*` · `goal` · `plan` · `skill` · `present` · `plugin_manager` · `create_worktree` · `workspace_gate` · `user_terminal_*` · `apply_patch`
 
-> 官方插件只注册了 `qqbot_send_file`（以及会话内可见的 `qqbot_describe_image`）。**旧 `qq_*` 工具已全部不存在**，不要往白名单里加它们。
+> 官方插件注册 `qqbot_send_file` 与可选的 `qqbot_describe_image`（后者默认不在 22 项里）。**旧 `qq_*` 工具已全部不存在**，不要往白名单里加它们。
+>
+> DSH 0.3 的 `tool-fs.applyPatch` 默认跟随 `edit`，preset 已显式写 `applyPatch: false`；若在会话里看到 `apply_patch`，说明 preset 的 `tool-fs` 行被改坏或 DSH 默认值又变了（工具面会变 23 项）。
 
 ---
 
-> **联网（2026-12-02 加回，ADR-016）**：`web_search` / `web_fetch` 由 preset 里的 `@deepseek-ai/dsh-tool-web` 注册（scoped），
-> 因此**不在** `allowTools` 里、也管不到它——想关就删 preset 的 `tool-web` 行。
+> **联网（2026-12-02 加回，ADR-016）**：`web_search` / `web_fetch` 由 preset 里的 `@deepseek-ai/dsh-tool-web` 注册（scoped），并已进入默认 `allowTools`；想关就删 preset 的 `tool-web` 行（`allowTools` 里多两个名字无害，也可一并去掉）。
 
 ## 4. 怎么改白名单
 

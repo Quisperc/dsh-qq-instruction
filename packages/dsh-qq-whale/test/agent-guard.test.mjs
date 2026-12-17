@@ -116,6 +116,32 @@ test('hideTools：preset 缺核心工具时不动手（那是 preset 配错，�
   assert.equal(called, false);
 });
 
+test('hideTools：优先用 tools.getAll(scope)（DSH 0.3 的 tool registry API）', () => {
+  const scoped = ['read', 'write', 'edit', 'read_image', 'ask_user_question', 'todo_write'];
+  const globals = ['memory_search', 'memory_read', 'memory_remember', 'memory_update', 'memory_project',
+    'memory_find_similar', 'memory_dream', 'memory_home', 'qqbot_send_file', 'qq_voice',
+    'bash', 'terminal_open', 'gh_repo'];
+  let filter = null;
+  let usedGetAll = 0;
+  const agent = {
+    id: 'session-0.3',
+    ctx: {
+      get: () => ({
+        getAll: (scope) => {
+          usedGetAll += 1;
+          return (scope === undefined ? globals : [...scoped, ...globals]).map((n) => ({ name: n }));
+        },
+        definitions: () => { throw new Error('0.3 不该再调 definitions'); },
+        restrict: (f) => { filter = f; },
+      }),
+    },
+  };
+  const result = hideTools(agent, DEFAULT_ALLOW);
+  assert.equal(result.ok, true);
+  assert.equal(usedGetAll, 2, '应分别按 agent scope 与全局各读一次');
+  assert.deepEqual([...filter.deny].sort(), ['bash', 'gh_repo', 'terminal_open']);
+});
+
 // ---------------------------------------------------------------- pre-step
 test('hideToolsAtFirstStep：名单不变不重复 restrict，名单变了才重新应用', async () => {
   // 回归：QQ agent 长期存活，白名单变了必须能重新生效（2026-11-15 qq_voice 不可用事故）。

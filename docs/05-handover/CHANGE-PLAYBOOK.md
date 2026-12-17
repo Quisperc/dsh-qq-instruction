@@ -214,8 +214,11 @@
 
 | 插件 | 版本 | 能力 | ADR |
 |---|---|---|---|
-| `dsh-qq-whale` | 0.16.1 | 注册 `preset-qq`（人设卡进 `persona.prefix`）；工具面收窄（scoped 校验 + 全局 `deny`，白名单 16 项）；新会话自动归组；设置页两项 | 014 / 015 |
-| `dsh-qq-vault` | 0.6.1 | 设置页逐项导出/导入（`im-qqbot` / `whale` / `voice` 配置 + 人格卡）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
-| `dsh-qq-voice` | 0.4.2 | `qq_voice` 工具：**只做 TTS 合成并落盘**返回 path，发送交 `qqbot_send_file`；音色/seed/style 由模型自决；6 条/时 + 冷却 | 014 / 015 |
+| `dsh-qq-whale` | 0.20.0 | 注册 `preset-qq`（人设卡进 `persona.prefix`）；工具面收窄（scoped 校验 + 全局 `deny`，白名单 22 项）；新会话自动归组；设置页两项；DSH 0.3 的工具注册表 API 与 `applyPatch` 适配 | 010 / 015 / 021 |
+| `dsh-qq-core` | 0.1.1 | 通用底座：transport / media / peer / hash；被 `share` 与 `image` 复用，无插件条目 | 018 |
+| `dsh-qq-share` | 0.1.4 | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 017 |
+| `dsh-qq-image` | 0.3.1 | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图；发送节流 | 018 / 019 / 020 |
+| `dsh-qq-vault` | 0.7.1 | 设置页逐项导出/导入（`im-qqbot` / `whale` / `voice` 配置 + 人格卡）；sha256 完整性；一次性确认码；上传走 `/api` POST | — |
+| `dsh-qq-voice` | 0.5.1 | `qq_voice` 工具：**只做 TTS 合成并落盘**返回 path，发送交 `qqbot_send_file`；音色/seed/style 由模型自决；6 条/时 + 冷却 | 013 / 014 |
 
 **外部依赖**：`@tencent-connect/dsh-qqbot 0.5.5`（官方协议，自带 STT 与 `sendVoice`；DSH 官方 SenseVoice 未使用）。

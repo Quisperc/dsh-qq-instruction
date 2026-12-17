@@ -142,10 +142,20 @@ export function hideTools(agent, allow = DEFAULT_ALLOW) {
     return { ok: false, reason: '没有 restrict 能力' };
   }
 
-  /** 读工具清单：带 scope = 该 agent 能看到的全集；不带 scope = 仅全局注册。 */
+  /**
+   * 读工具清单：带 scope = 该 agent 能看到的全集；不带 scope = 仅全局注册。
+   *
+   * DSH 0.2.3-alpha.2 起 `tools.definitions()` / `schemas()` 被删除，改由
+   * `tools.getAll(scope)` 返回 `ToolDefinition[]`（tool-registry-roots 升级指南）。
+   * 这里同时支持两种形态，保证升级前（0.2.2-rc.5）与升级后（0.3.0-rc.2）都能读。
+   */
   const namesOf = (scope) => {
     try {
-      const defs = typeof tools.definitions === 'function' ? tools.definitions(scope) : undefined;
+      const defs = typeof tools.getAll === 'function'
+        ? tools.getAll(scope)
+        : typeof tools.definitions === 'function'
+          ? tools.definitions(scope)
+          : undefined;
       if (!Array.isArray(defs)) return undefined;
       return defs.map((d) => d && d.name).filter((n) => typeof n === 'string');
     } catch {

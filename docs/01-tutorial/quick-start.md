@@ -17,7 +17,7 @@ QQ 用户 ──> 腾讯服务器 api.sgroup.qq.com ──(出站 WebSocket)─�
 
 | 需要 | 说明 |
 |---|---|
-| DSH `0.2.2-rc.5` 或更新 | `dsh --version` |
+| DSH `0.3.0-rc.2`（本仓库支持 `>=0.2.2-rc.5 <0.4.0`） | `dsh --version` |
 | 一个 QQ 开放平台机器人 | 见第 1 步，个人可申请 |
 | 一个工作目录 | 建议 `/data/dsh/home/Documents/deepseek-harness/QQ_msg`（记忆库会建在这里） |
 

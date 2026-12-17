@@ -1,6 +1,6 @@
 # 配置参考：QQBot 配置归属、交互约束与需求映射
 
-> 截至 **2026-12-02**：`@tencent-connect/dsh-qqbot 0.5.5` · whale 0.16.1 · voice 0.5.0 · vault 0.7.0 · DSH `0.2.2-rc.5`。
+> 截至 **2026-12-17**：`@tencent-connect/dsh-qqbot 0.5.5` · whale 0.20.0 · voice 0.5.1 · vault 0.7.1 · core 0.1.1 · share 0.1.4 · image 0.3.1 · DSH `0.3.0-rc.2`（兼容 `>=0.2.2-rc.5 <0.4.0`）。
 >
 > 本文不是「字段字典」，而是回答四个问题：**这个键归谁管、它和别的键有什么硬约束、用户的哪个需求落在哪、改完怎么验**。
 > 字段默认值全部来自各插件 `lib/config.js` 源码。
@@ -15,7 +15,7 @@
 |---|---|---|---|
 | A | **profile 配置** `/data/dsh/profiles/web/cordis.patch.yml` | 插件行为（本文主体） | 改文件 / 插件设置页 / DSH 配置编辑器 |
 | B | **QQ 开发平台** q.qq.com 控制台 | 沙箱成员与沙箱群、事件订阅、能力权限、上线审核 | 网页控制台 |
-| C | **仓库内置 preset** `packages/dsh-qq-whale/cordis.patch.yml` | QQ 会话挂哪些插件（决定 6 个 scoped 工具）、人设卡 | 改仓库 → 重载 whale |
+| C | **仓库内置 preset** `packages/dsh-qq-whale/cordis.patch.yml` | QQ 会话挂哪些插件（决定 8 个 scoped 工具）、人设卡 | 改仓库 → 重载 whale |
 
 **profile 只写 override**：`dsh --profile web --dump-config` 只显示你覆盖过的项；没写的键等于用插件默认值。**「文件里没有这行」≠「没生效」**。
 
@@ -26,7 +26,7 @@
 | 归属 | 谁维护 | 负责范围 | 它的键写在哪 |
 |---|---|---|---|
 | `@tencent-connect/dsh-qqbot`（`im-qqbot`） | **腾讯** | 通道：收发、会话映射、媒体下载、语音发送、OpenID 准入 | `cordis.patch.yml` 的 `- id: im-qqbot` |
-| `dsh-qq-whale` | 我们 | preset `qq`（挂哪些插件 → 6 个 scoped 工具）、人设卡、工具面收窄、会话归组 | 同名条目（当前**无 override**） |
+| `dsh-qq-whale` | 我们 | preset `qq`（挂哪些插件 → 8 个 scoped 工具）、人设卡、工具面收窄、会话归组 | 同名条目（当前**无 override**） |
 | `dsh-qq-voice` | 我们 | 只做 TTS 合成落盘（不发送、不做身份判断） | 同名条目 |
 | `dsh-qq-vault` | 我们 | 逐项备份 / 导入 | 同名条目（当前**无 override**） |
 | **插件默认值** | 插件自己的 `lib/config.js` | 没写进 profile 的键都是这里 | 代码即真源 |
@@ -121,13 +121,12 @@
 
 | 键 | 默认 | 现值 | 说明 |
 |---|---|---|---|
-| `enabled` | `true` | 默认 | 总开关 |
 | `mode` | `hide` | 默认 | `off`（全放行）/ `guard`（只拦不藏）/ `hide`（藏 + 拦） |
-| `allowTools` | 16 项 | 默认 | 白名单；名字必须真实注册，可选工具缺失自动降级（见 §4.4） |
+| `allowTools` | 22 项 | 默认 | 白名单；名字必须真实注册，可选工具缺失自动降级（见 §4.4） |
 
-**白名单 16 项**：`qqbot_send_file`、`qq_voice`、`read`、`write`、`edit`、`read_image`、`ask_user_question`、`todo_write`、`memory_search`、`memory_read`、`memory_remember`、`memory_update`、`memory_project`、`memory_find_similar`、`memory_dream`、`memory_home`。
+**白名单 22 项**：`qqbot_send_file`、`qq_voice`、`share_post`、`image_send`、`sticker_manage`、`image_generate`、`read`、`write`、`edit`、`read_image`、`ask_user_question`、`todo_write`、`web_search`、`web_fetch`、`memory_search`、`memory_read`、`memory_remember`、`memory_update`、`memory_project`、`memory_find_similar`、`memory_dream`、`memory_home`。
 
-> 其中前 6 个（`read`/`write`/`edit`/`read_image`/`ask_user_question`/`todo_write`）由 preset 里的插件以 **scoped** 方式注册，`allowTools` 管不到——详见 §4.4。
+> 其中 8 个（`read`/`write`/`edit`/`read_image`/`ask_user_question`/`todo_write`/`web_search`/`web_fetch`）由 preset 里的插件以 **scoped** 方式注册，`restrict` 遮不到——但 `guard` 是执行期白名单，`allowTools` 里必须有它们，详见 §4.4。
 
 ### 3.2 `dsh-qq-voice`（合成层）
 
@@ -161,6 +160,31 @@
 
 **安全**：导出包内密钥是**明文原值**（为了能还原），只有预览（`plan` / `preview-import`）脱敏成 `***`。包按凭据保管。
 
+### 3.4 `dsh-qq-share`（分享解析层）
+
+| 键 | 说明 |
+|---|---|
+| `enabled` | 总开关（默认开启） |
+| `appId` / `appSecret` | 与官方 QQ 插件同一 bot；只用于换 access_token |
+| `timeoutMs` | 抓取推文/下载媒体的超时 |
+| `maxImageMB` / `maxVideoMB` | 单张图/单个视频体积上限 |
+| `maxImages` / `maxVideoSeconds` | 单条推文最多发几张图 / 视频最长秒数 |
+| `maxTextChars` | 正文截断长度 |
+
+### 3.5 `dsh-qq-image`（发图层）
+
+| 键 | 说明 |
+|---|---|
+| `enabled` | 总开关（默认开启） |
+| `appId` / `appSecret` | 与官方 QQ 插件同一 bot；只用于换 access_token |
+| `timeoutMs` / `maxImageMB` | 发送/下载超时与图片体积上限 |
+| `stickerDir` / `stickerMaxFiles` / `stickerMaxMB` | 表情包库目录、文件数软上限、体积软上限（超限只告警不删） |
+| `send.maxPerHour` / `send.cooldownSec` | 发送节流：每会话每小时张数、两条最小间隔（默认 12 / 15s） |
+| `collect.enabled` / `collect.sourceDir` / `collect.cooldownSec` | 自动扫描收图（默认**关**）；源目录默认 `~/.dsh-qqbot/media` |
+| `gen.provider` / `gen.baseUrl` / `gen.model` / `gen.size` / `gen.apiKey` / `gen.timeoutMs` | 火山方舟 Seedream 生图（超时默认 120s） |
+
+> 详细默认值与示例见 [`packages/dsh-qq-share/README.md`](../../packages/dsh-qq-share/README.md) 与 [`packages/dsh-qq-image/README.md`](../../packages/dsh-qq-image/README.md)。
+
 ---
 
 ## 4. 交互约束（5 条硬合同）
@@ -187,7 +211,7 @@
 
 ### 4.4 `whale.allowTools` 里的名字必须真实注册，且分两层
 
-- **为什么**：DSH 的 `tools.restrict` **只遮全局注册的工具**；6 个 scoped 工具（`read/write/edit/read_image/ask_user_question/todo_write`）由 preset 里的插件注册，收窄逻辑遮不掉也管不着。
+- **为什么**：DSH 的 `tools.restrict` **只遮全局注册的工具**；8 个 scoped 工具（`read/write/edit/read_image/ask_user_question/todo_write/web_search/web_fetch`）由 preset 里的插件注册，收窄逻辑遮不掉也管不着。
 - **违反后果**：把 scoped 工具写进 `allowTools` → 改了没反应；把不存在的名字写进去 → 该名字被当作可选工具**自动剔除并告警**（不会整体失败，但你以为加上了的能力其实没有）。
 - **怎么验**：改完看会话 `request/header` 的 tools 数量；`npm run verify:official` 会断言「工具面含核心工具」且「未暴露 terminal 等」。
 - **正确做法**：想减 scoped 工具 → 改 preset 的 `plugins` 列表；想加/减全局工具 → 改 `allowTools`。机制细节见 [ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md) 与 [whale-guard.md](./whale-guard.md)。
@@ -243,11 +267,11 @@ dsh --profile web --dump-config | less
 
 # 2) 热重载（不必重启容器）：plugin_manager set_bundle 关→开；或等 HMR 自动重组
 
-# 3) 一键自检：9 项断言，失败给下一步提示
+# 3) 一键自检：15 项断言，失败给下一步提示
 npm run verify:official
 ```
 
-**改完必须验三件事**：配置能组合（dump 无警告）、会话 preset 仍是 `qq`、工具面仍是 16 项。
+**改完必须验三件事**：配置能组合（dump 无警告）、会话 preset 仍是 `qq`、工具面仍是 22 项。
 
 ---
 
@@ -282,9 +306,9 @@ npm run verify:official
 ```yaml
 - id: dsh-qq-whale
   config:
-    allowTools: [ ...原 16 项..., web_search ]
+    allowTools: [ ...原 22 项..., skill ]
 ```
-> `web_search` 需要对应插件已挂载并注册，否则会被自动剔除并告警。
+> `skill` 需要 DSH 已注册该工具；`allowTools` 里的名字必须在范围内真实注册，否则会被自动剔除并告警（`web_search`/`web_fetch` 已在默认 22 项里）。
 
 ### 换语音产物目录
 ```yaml

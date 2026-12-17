@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-whale",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "description": "给 QQ 会话提供受限 Agent preset（id: qq），并在设置页热调工具面收窄。",
   "icon": "icon.svg",
   "author": "civer",
@@ -29,8 +29,8 @@
     "docs"
   ],
   "engines": {
-    "node": ">=22.6",
-    "dsh": ">=0.2.0-rc.2"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.2.2-rc.5 <0.4.0"
   },
   "dsh": {
     "runtime": "host",
@@ -38,7 +38,7 @@
       "patch": "./cordis.patch.yml"
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.2 <0.3.0"
+      "dsh": ">=0.2.2-rc.5 <0.4.0"
     },
     "catalog": {
       "category": "qq",

@@ -19,13 +19,13 @@ const PATCH = new URL('../cordis.patch.yml', import.meta.url);
 
 /**
  * 各子插件的合法 config 键（事实源：docs/03-reference/preset-qq-contract.md，
- * 由 npm 官方包 0.2.2-alpha.2 的 Config schema 逐个核对而来）。
+ * 由 npm 官方包 0.3.0-rc.2 的 Config schema 逐个核对而来）。
  */
 const ALLOWED_CONFIG_KEYS = {
   persona: ['prefix', 'suffix', 'complete', 'includeRuntimeContext'],
   'agent-instructions': ['projectRootMarkers', 'maxBytes', 'maxSourceBytes', 'instructionFileCandidates', 'localInstructionFileCandidates'],
   'time-context': ['timeZone', 'refreshIntervalMs'],
-  'tool-fs': ['read', 'readImage', 'write', 'edit', 'readLimit', 'readMaxLineLength', 'readMaxBytes', 'readStreamMinSize'],
+  'tool-fs': ['read', 'readImage', 'write', 'edit', 'applyPatch', 'readLimit', 'readMaxLineLength', 'readMaxBytes', 'readStreamMinSize'],
   'compaction-basic': ['thresholdRatio', 'headroomTokens', 'retainRatio', 'retainTokens', 'summarizationProvider', 'summarizationModel', 'maxTokens', 'compactionRetries', 'maxOverflowRetries', 'modelPolicies', 'auto'],
   'command-compact': [],
   'tool-result-pruner': ['thresholdChars', 'headChars', 'tailChars'],
@@ -117,6 +117,13 @@ test('persona.prefix 是唯一人格注入通道（换官方协议后已并入�
   for (const word of ['大肥鱼', '雷区', '性格']) {
     assert.ok(prefix.includes(word), `prefix 里应该有人设卡内容："${word}"`);
   }
+});
+
+test('tool-fs 显式关闭 apply_patch（0.3 默认会跟随 edit）', () => {
+  const { plugins } = loadPreset();
+  const fsRow = flatten(plugins).find((x) => x.id === 'tool-fs');
+  assert.ok(fsRow, 'tool-fs 行应存在');
+  assert.equal(fsRow.config?.applyPatch, false, 'QQ 预设不要 apply_patch，工具面保持 22 项');
 });
 
 test('tool-result-pruner 的阈值等于插件默认（改动要有理由）', () => {

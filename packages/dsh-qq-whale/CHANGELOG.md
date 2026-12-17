@@ -3,6 +3,24 @@
 > 只记本包。仓库级变更见仓库根 [`CHANGELOG.md`](../../CHANGELOG.md)。
 > 格式参考 Keep a Changelog；版本遵循 SemVer。
 
+## [0.20.0] - 2026-12-17
+
+适配 DSH `0.3.0-rc.2`。
+
+### Changed
+
+- 工具清单读取优先 `tools.getAll(scope)`；`tools.definitions(scope)` 仅作 0.2.2-rc.5 兜底
+  （0.2.3-alpha.2 起 `definitions()` / `schemas()` / `resolve()` / `executable()` 已移除）
+- preset 的 `tool-fs` 行显式 `applyPatch: false`：0.2.3-alpha.2 起该字段默认跟随 `edit`，
+  不显式关掉就会多出 `apply_patch`，工具面从 22 变 23，且它不在 `allowTools` 里
+- `engines.dsh` / `dsh.compatibility.dsh` 改为 `>=0.2.2-rc.5 <0.4.0`；`engines.node` 对齐
+  DSH 0.3 要求的 `^24.22.3 || >=26.13.1`
+
+### Tests
+
+- `agent-guard` 新增「优先用 tools.getAll(scope)」断言
+- `preset` 新增「tool-fs 显式关闭 apply_patch」断言
+
 ## [0.14.0] - 2026-11-14
 
 做减法。这一版删掉的东西比加的多——目标是「只剩两件事：插 preset、守工具面」。

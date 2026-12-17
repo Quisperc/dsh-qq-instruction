@@ -38,7 +38,8 @@ test('dsh 声明自洽：bundle.patch 与 client 半都指向真实文件', () =
     }
     assert.doesNotThrow(() => readFileSync(join(root, rel)), `exports["${key}"] 指向的文件不存在：${rel}`);
   }
-  assert.equal(pkg.dsh.compatibility.dsh, '>=0.2.0-rc.2 <0.3.0');
+  assert.equal(pkg.dsh.compatibility.dsh, '>=0.2.2-rc.5 <0.4.0');
+  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.5 <0.4.0');
 });
 
 test('files 清单覆盖所有运行期需要的文件（漏了就会发布出残缺包）', () => {

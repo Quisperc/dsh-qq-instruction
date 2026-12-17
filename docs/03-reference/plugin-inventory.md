@@ -1,18 +1,21 @@
 # 插件清单（现行）
 
-> 截至 **2026-12-02**：一套 QQ 机器人 = **1 个官方通道 + 3 个自有插件**。
+> 截至 **2026-12-17**：一套 QQ 机器人 = **1 个官方通道 + 5 个自有插件 + 1 个共享底座**。
 > 想知道每个工具归谁管 → [工具面](./tool-surface.md)。
 
-## 1. 四个插件各管什么
+## 1. 这些包各管什么
 
-| 插件 | 版本 | 负责 | 明确不负责 |
+| 包 | 版本 | 负责 | 明确不负责 |
 |---|---|---|---|
 | `@tencent-connect/dsh-qqbot` | 0.5.5 | QQ 收发、会话映射、媒体下载、语音发送、OpenID 准入 | 工具面、人格 |
-| `dsh-qq-whale` | 0.16.1 | preset `qq`、人设卡（`persona.prefix`）、工具面收窄、会话自动归组 | 收发、TTS |
-| `dsh-qq-voice` | 0.4.2 | TTS 合成并落盘，返回文件路径 | **发送**（那是 `qqbot_send_file` 的事） |
-| `dsh-qq-vault` | 0.6.1 | 逐项备份/恢复：`im-qqbot` / `whale` / `voice` 配置 + 人格卡 | 运行时功能 |
+| `dsh-qq-whale` | 0.20.0 | preset `qq`、人设卡（`persona.prefix`）、工具面收窄、会话自动归组 | 收发、TTS |
+| `dsh-qq-core` | 0.1.1 | QQ REST / 媒体下载 / peer 反查的共享底座（被 `share` 与 `image` 复用，无插件条目） | 业务、工具、配置 |
+| `dsh-qq-share` | 0.1.4 | `share_post`：推文链接 → 正文/图片/视频，原生媒体流发到当前会话 | 其他平台（provider 可扩展） |
+| `dsh-qq-image` | 0.3.1 | `image_send` / `sticker_manage` / `image_generate`：发图、表情包库、云端生图 | 自动扫描收图（默认关） |
+| `dsh-qq-voice` | 0.5.1 | TTS 合成并落盘，返回文件路径 | **发送**（那是 `qqbot_send_file` 的事） |
+| `dsh-qq-vault` | 0.7.1 | 逐项备份/恢复：`im-qqbot` / `whale` / `voice` 配置 + 人格卡 | 运行时功能 |
 
-依赖关系：`whale` 提供 `preset: qq`，**官方插件的配置指向它**；`voice` 依赖官方插件的 `qqbot_send_file` 完成最后一步发送。
+依赖关系：`whale` 提供 `preset: qq`，**官方插件的配置指向它**；`voice` 依赖官方插件的 `qqbot_send_file` 完成最后一步发送；`share` / `image` 依赖 `dsh-qq-core` 的 transport / media / peer（peerDependencies 声明 `dsh-qq-core`）。
 
 ## 2. 怎么看「现在装了什么」
 

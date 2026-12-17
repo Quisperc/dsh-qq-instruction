@@ -32,8 +32,8 @@ const DEFAULT_OUT = path.join('market', 'index.json');
 /** 索引级标题：市场下拉框里显示的名字。 */
 const INDEX_TITLE = { en: 'QQBot plugins', zh: 'QQBot 插件' };
 const INDEX_DESCRIPTION = {
-  en: 'Plugins for running a QQ (OneBot/NapCat) bot on DeepSeek Harness: a restricted agent preset, and settings-page backup.',
-  zh: '在 DeepSeek Harness 上跑 QQ（OneBot/NapCat）机器人用的插件：受限 agent preset，以及设置页备份。',
+  en: 'Plugins for running a QQ bot on DeepSeek Harness with the official QQ Bot protocol: a restricted agent preset, image tools, link sharing, voice synthesis, and settings-page backup.',
+  zh: '在 DeepSeek Harness 上用官方 QQ Bot 协议跑 QQ 机器人：受限 agent preset、发图、分享解析、语音合成与设置页备份。',
 };
 
 /**
@@ -42,7 +42,7 @@ const INDEX_DESCRIPTION = {
  */
 const CATEGORY_DECLARATIONS = {
   preset: { title: { en: 'Agent preset', zh: 'Agent 预设' } },
-  qq: { title: { en: 'QQ / OneBot', zh: 'QQ / OneBot' } },
+  qq: { title: { en: 'QQ', zh: 'QQ' } },
 };
 
 /** 标签声明（可选，这里先留空；加标签时必须先在索引里声明，形状同上）。 */

@@ -24,14 +24,18 @@ const DSH_HOME = process.env.DSH_HOME ?? join(homedir(), '.dsh');
 const PROFILE = process.env.DSH_PROFILE ?? 'web';
 const PROFILE_DIR = join(DSH_HOME, 'profiles', PROFILE);
 const QQ_WORKSPACE = '/data/dsh/home/Documents/deepseek-harness/QQ_msg';
-const WANT_PLUGINS = ['im-qqbot', 'dsh-qq-whale', 'dsh-qq-voice', 'dsh-qq-vault'];
+const WANT_PLUGINS = ['im-qqbot', 'dsh-qq-whale', 'dsh-qq-voice', 'dsh-qq-vault', 'dsh-qq-share', 'dsh-qq-image'];
 const LEGACY_PATTERNS = [/dsh-qq-bot/, /qapi\.civer/, /allowGroups/, /ownerOnly/];
 const CORE_TOOLS = [
   'qqbot_send_file', 'read', 'write', 'edit', 'read_image',
   'ask_user_question', 'todo_write', 'memory_search', 'memory_read',
   'memory_remember', 'memory_project',
 ];
-const FORBIDDEN_TOOLS = ['terminal_open', 'gh_repo', 'ralph', 'create_worktree', 'workspace_gate'];
+// `apply_patch`：DSH 0.2.3-alpha.2 起 tool-fs.applyPatch 默认跟随 edit，不显式关掉就会
+// 多出这一个工具；whale 白名单里没有它，放出来只会「看得见、一调就被拒」。
+const FORBIDDEN_TOOLS = ['terminal_open', 'gh_repo', 'ralph', 'create_worktree', 'workspace_gate', 'apply_patch'];
+/** 默认工具面 = CORE_ALLOW(15) + OPTIONAL_ALLOW(7)，见 whale lib/config.js。 */
+const EXPECTED_TOOL_COUNT = 22;
 
 const args = new Set(process.argv.slice(2));
 const asJson = args.has('--json');
@@ -71,10 +75,10 @@ check('配置可组合', composed !== null && composed.length > 0,
   composed === null ? 'dsh --dump-config 失败（看 stderr）' : `${composed.length} 字节`,
   '先修组合错误再谈其它：dsh --profile web --dump-config');
 
-// ---------------------------------------------------------------- 2) 四个条目在位
+// ---------------------------------------------------------------- 2) 插件条目在位
 if (composed !== null) {
   const missing = WANT_PLUGINS.filter((id) => !composed.includes(`- id: ${id}`));
-  check('四个插件条目齐全', missing.length === 0,
+  check('插件条目齐全', missing.length === 0,
     missing.length === 0 ? WANT_PLUGINS.join(' / ') : `缺：${missing.join(', ')}`,
     '确认 profile 的 cordis.patch.yml 与 package.json 的 bundles');
 
@@ -124,25 +128,33 @@ check('插件是软链（改代码即生效）', copyWarn.length === 0,
 const sessionsRoot = join(DSH_HOME, 'sessions', `--${QQ_WORKSPACE.replace(/^\//, '').replace(/\//g, '-')}--`);
 let latest = null;
 try {
-  const dirs = readdirSync(sessionsRoot)
+  // 只挑真正走 QQ 通道的会话：header.agentPreset === 'qq'，且没有被切到别的 preset。
+  // 不能只按工作区挑最新的——在 QQ_msg 里开的 Web 开发会话 header 也可能带 qq，
+  // 但随后会记录 agent-preset/selected=cordis，工具面是全量（2026-12-17 踩到误报）。
+  const candidates = readdirSync(sessionsRoot)
     .filter((n) => n.startsWith('session-'))
     .map((n) => ({ n, file: join(sessionsRoot, n, 'session.v4.jsonl.zstd') }))
-    .filter((x) => existsSync(x.file));
+    .filter((x) => existsSync(x.file))
+    .map((x) => ({ ...x, events: readSessionEvents(x.file) }))
+    .filter((x) => x.events.length > 0)
+    .filter(({ events }) => {
+      const header = events.find((e) => e.type === 'session');
+      if (header?.agentPreset !== 'qq') return false;
+      return !events.some((e) => e.type === 'agent-preset/selected' && e.data?.agentPreset !== 'qq');
+    });
   // 先按 mtime 倒序；再优先选「跑过回合」的会话（空会话没有 request/header，会误导断言）
-  dirs.sort((a, b) => statSync(b.file).mtimeMs - statSync(a.file).mtimeMs);
-  const withTurns = dirs.filter((d) => {
-    try { return zstdDecompressSync(readFileSync(d.file)).toString('utf8').includes('"turn/start"'); } catch { return false; }
-  });
-  if (withTurns.length > 0) dirs.splice(0, dirs.length, ...withTurns, ...dirs.filter((d) => !withTurns.includes(d)));
+  candidates.sort((a, b) => statSync(b.file).mtimeMs - statSync(a.file).mtimeMs);
+  const withTurns = candidates.filter((x) => x.events.some((e) => e.type === 'turn/start'));
+  const ordered = [...withTurns, ...candidates.filter((x) => !withTurns.includes(x))];
   // 断言要用「真有 request/header 的会话」：空会话或旧格式会话会把断言误判成失败
-  latest = dirs.find((d) => readSessionEvents(d.file).some((e) => e.type === 'request/header')) ?? dirs[0] ?? null;
+  latest = ordered.find((x) => x.events.some((e) => e.type === 'request/header')) ?? ordered[0] ?? null;
 } catch {
   latest = null;
 }
 if (latest === null) {
-  check('QQ 会话存在', false, 'QQ_msg 工作区还没有 session-* 会话', '让机器人收到一条消息后再跑');
+  check('QQ 会话存在', false, 'QQ_msg 工作区还没有走 QQ 通道的 session-* 会话', '让机器人收到一条消息后再跑');
 } else {
-  const events = readSessionEvents(latest.file);
+  const events = latest.events;
   const header = events.find((e) => e.type === 'session');
   check('QQ 会话 preset 正确', header?.agentPreset === 'qq',
     `session=${latest.n.slice(0, 20)}… preset=${header?.agentPreset ?? '未知'}`,
@@ -165,6 +177,10 @@ if (latest === null) {
     check('工具面已收窄', leaked.length === 0,
       leaked.length === 0 ? `未暴露重型工具（共 ${names.length} 项）` : `仍暴露：${leaked.join(', ')}`,
       '看 whale 的 deny 是否生效、assistant 是否用旧 agent（重载 whale 触发 hideNow）');
+
+    check('工具面为 22 项', names.length === EXPECTED_TOOL_COUNT,
+      `${names.length} 项${names.length === EXPECTED_TOOL_COUNT ? '' : '（与白名单不一致）'}`,
+      '多出 apply_patch → preset 的 tool-fs 要写 applyPatch: false；其余确认 whale deny 与 preset 行');
 
     const hasWeb = names.includes('web_search') && names.includes('web_fetch');
     check('联网工具在位', hasWeb, hasWeb ? 'web_search / web_fetch' : '缺 web_search/web_fetch',

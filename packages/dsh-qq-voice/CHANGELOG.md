@@ -2,6 +2,22 @@
 
 本文件只记**这个包**的变化。仓库级变更见根目录 `CHANGELOG.md`。
 
+## [0.5.1] - 2026-12-17
+
+适配 DSH `0.3.0-rc.2`。
+
+### Changed
+
+- `@deepseek-ai/dsh-tools` 改为静态 import，`apply` 内同步注册（不再用异步 IIFE）；
+  避免 bundle 热重载时注册落在失效 ctx 上，出现「schema 可见、执行器缺失」
+- `engines.dsh` / `dsh.compatibility.dsh` 改为 `>=0.2.2-rc.5 <0.4.0`；`engines.node` 对齐
+  DSH 0.3 要求的 `^24.22.3 || >=26.13.1`
+- `peerDependencies` 新增 `@deepseek-ai/dsh-tools`（与 `share` / `image` 一致）
+
+### Tests
+
+- 新增 `test/plugin-apply.test.mjs`：`apply()` 返回前必须已调用 `register`
+
 ## [0.4.0] - 2026-12-01
 
 **发送链路整体移交官方插件**：本包从「自己连 OneBot WS 发 record」改为「只合成落盘、返回路径」。

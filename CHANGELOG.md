@@ -4,6 +4,32 @@
 > 每次改动都要记一笔——**半年后你会想知道当时为什么这么改**。
 > 版本号是**双轨**的（项目本体 + 插件包），规则见 CONTRIBUTING §6。
 
+## [2.9.0] - 2026-12-17（DSH 0.3.0-rc.2 升级适配：只动自研插件）
+
+### Changed — 自研插件适配 DSH 0.3.0-rc.2
+- **dsh-qq-whale 0.20.0**
+  - 工具清单读取优先 `tools.getAll(scope)`（0.2.3-alpha.2 起 `definitions()/schemas()` 已移除）；当前 0.2.2-rc.5 仍可用 `definitions()` 兜底
+  - preset 的 `tool-fs` 显式 `applyPatch: false`：0.2.3-alpha.2 起 `applyPatch` 默认跟随 `edit`，不关会多出 `apply_patch`（工具面 22→23，且不在 `allowTools`）
+  - `engines.dsh` / `dsh.compatibility.dsh` → `>=0.2.2-rc.5 <0.4.0`；`engines.node` 对齐 `^24.22.3 || >=26.13.1`
+- **dsh-qq-voice 0.5.1**：`@deepseek-ai/dsh-tools` 改静态 import + `apply` 内同步注册（消除异步 IIFE 热重载时注册落空的隐患）；peer 增加 `dsh-tools`；兼容范围同上
+- **dsh-qq-core 0.1.1 / dsh-qq-share 0.1.4 / dsh-qq-image 0.3.1 / dsh-qq-vault 0.7.1**：仅 manifest 兼容范围与 node 引擎对齐；代码无需改
+- **第三方/提供商插件一律未动**：`dsh-cost-meter 1.9.65`、`dshmarket 1.73.6`、`dsh-relay 0.5.0`、`dsh-workspace-gate 0.1.1`、`dsh-prompt-lab 0.2.0`、`@perrylink/dsh-github 0.7.34` 全部保持/恢复原版本；误装的 `dsh-github-bot` 已移除
+
+### Changed — 验收脚本
+- `scripts/verify-official.mjs`：只挑真正走 QQ 通道的会话（`header.agentPreset === 'qq'` 且未切到别的 preset），不再误选 QQ_msg 里的 Web 开发会话
+- 新增断言：`apply_patch` 不得出现；工具面必须为 **22 项**（检查项 14 → 15）
+- 单测：whale 新增 `getAll` 与 `applyPatch` 断言；voice 新增 `apply` 同步注册断言
+
+### Verification
+- 单测全过：whale 76 / vault 94 / voice 81 / share 75 / image 26（0 fail）
+- `npm run verify:official` 15 项全过；真机 QQ 会话 `session-69924a19…` 的 `request/header` 工具面 = 22 项
+- 核对目标 `0.3.0-rc.2` 包源码：`tools.getAll/get/register/guard/restrict`、`agent/created`、`agent/pre-step`、`session.header`、`ctx.agents.list()`、`webServer` 仍在
+- 新增 [ADR-021](./docs/04-explanation/decisions/ADR-021-dsh-0-3-upgrade.md)
+- 顺带确认 `share_post` 真机链路：`session-69924a19…` 中 7 次调用均 `ok:true`，含 `sent:true` 与 messageId
+
+### 待办
+- 用户升级到 `0.3.0-rc.2` 后再跑一次 `npm run verify:official` 做升级后真机验收（当前运行仍是 `0.2.2-rc.5`）
+
 ## [2.8.0] - 2026-12-10（模型可自主发图：persona 授权 + 节流）
 
 ### Added

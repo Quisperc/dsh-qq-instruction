@@ -1,6 +1,7 @@
 # whale-guard：QQ 会话的工具面守门机制
 
-> 截至 **2026-12-02**，宿主 DSH `0.2.2-rc.5`，插件 `dsh-qq-whale 0.16.1`。
+> 截至 **2026-12-17**，宿主 DSH `0.3.0-rc.2`，插件 `dsh-qq-whale 0.20.0`。
+> DSH 0.3 的工具注册表 API 变化（`definitions()` → `getAll(scope)`）与 `tool-fs.applyPatch` 默认值变化，见 [ADR-021](../04-explanation/decisions/ADR-021-dsh-0-3-upgrade.md)。
 > 本文写给**接手的人**：它为什么存在、怎么工作、出了事从哪查。
 > 设计决策的来龙去脉不在这里重复，见 [ADR-010](../04-explanation/decisions/ADR-010-restricted-preset-for-qq.md)、[ADR-012](../04-explanation/decisions/ADR-012-whale-preset-only.md)、[ADR-015](../04-explanation/decisions/ADR-015-tool-surface-restrict-semantics.md)。
 
@@ -87,8 +88,8 @@ DSH 的 `tools` 服务契约原文：
 
 | 层 | 谁负责 | 怎么做 |
 |---|---|---|
-| scoped（6 个） | preset 的 `plugins` 列表 | 代码只**校验**：缺了就报「preset 配置错误」，不去遮 |
-| 全局（10 个允许） | 本插件 | `deny = 全部全局工具 − 白名单允许项`（实测 deny 35 个：`terminal_*`、`gh_*`、`pr_*`、`ralph`、`session_*`、`create_worktree`、`workspace_gate`、`team_task_*` 等） |
+| scoped（8 个） | preset 的 `plugins` 列表 | 代码只**校验**：缺了就报「preset 配置错误」，不去遮 |
+| 全局（14 个允许） | 本插件 | `deny = 全部全局工具 − 白名单允许项`（实测包含 `terminal_*`、`gh_*`、`pr_*`、`ralph`、`session_*`、`create_worktree`、`workspace_gate`、`team_task_*` 等） |
 
 **为什么用 `deny` 而不是 `allow`**：`allow` 会校验「名单里的名字是否存在」，某个插件没装就整轮抛错；
 `deny` 只针对**真实存在**的全局名字，插件缺失自然不影响。这一条同时解决了「卸载 voice 后收窄整体失效」。
@@ -100,7 +101,7 @@ DSH 的 `tools` 服务契约原文：
 | 层 | 数量 | 内容 | 缺了怎么办 |
 |---|---|---|---|
 | `CORE_ALLOW` | 15 | `qqbot_send_file` + 6 个 scoped（`read`/`write`/`edit`/`read_image`/`ask_user_question`/`todo_write`）+ 8 个 `memory_*` | **拒绝动手**，warn 报「preset 缺少 N 项核心工具」——宁可不动，也不把工具面削成残废 |
-| `OPTIONAL_ALLOW` | 1 | `qq_voice`（TTS 合成落盘） | **自动剔除并告警**，收窄照常生效（语音降级为「只能发文件」） |
+| `OPTIONAL_ALLOW` | 7 | `qq_voice`、`web_search`、`web_fetch`、`share_post`、`image_send`、`sticker_manage`、`image_generate` | **自动剔除并告警**，收窄照常生效（对应插件缺失时降级） |
 
 设计意图：**保护不能因为某个可选插件缺席就整体失效**。
 2026-12-02 之前是「一项缺失就整体跳过」，结果卸载 voice 会让收窄静默失效三天。
@@ -135,20 +136,20 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 | 1 | 把 `im-qqbot.preset` 改成 `standard` 或删掉该键 | `dsh --profile web --dump-config` 看到 `preset` 已变 |
 | 2 | 发一条 QQ 消息 | 能正常回话（此时工具面是全量，属预期） |
 | 3 | 卸 whale（`plugin_manager remove_bundle` 或设置页停用） | 会话仍能创建 |
-| 4 | 想恢复就装回来，再把 `preset` 改回 `qq` | 新会话工具面回到 16 |
+| 4 | 想恢复就装回来，再把 `preset` 改回 `qq` | 新会话工具面回到 22 |
 
 ---
 
 ## 7. 排障清单
 
-### 7.1 工具面没收窄（`request/header` 还是 47 个）
+### 7.1 工具面没收窄（`request/header` 远多于 22 个）
 
 按这个顺序查，别跳步：
 
 | # | 检查 | 判据 |
 |---|---|---|
 | 1 | **是不是读错了事件** | `request/header` **只在 header 变化时追加**，旧的不代表现在。看最新一条 |
-| 2 | **restrict 是不是用错视图校验** | 校验必须用 `definitions(agent)`（会话全集）；`definitions()` 是全局视图，会误报「工具没注册」 |
+| 2 | **restrict 是不是用错视图校验** | 校验必须用 `getAll(agent)`（会话全集；旧版本是 `definitions(agent)`）；不传 scope 的 `getAll()` 是全局视图，会误报「工具没注册」 |
 | 3 | **preset 是否缺核心工具** | warn 里出现「preset 缺少 N 项核心工具」→ 检查 preset 的 `plugins` 是否有 `tool-fs`/`tool-ask-user`/`tool-todo` |
 | 4 | **deny 名单是不是空了** | 白名单把全局工具全包含了 → `deny.length === 0`，属正常但不该发生 |
 | 5 | **会话是不是刚创建的** | `created` 时有 `hideNow`，理论上立即生效；若在 `pre-step` 才认出，本轮可能来不及，下一轮必生效 |
@@ -181,7 +182,7 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 | `packages/dsh-qq-whale/lib/agent-guard.js` | 识别、guard、restrict、热更新 | `isQqAgent`、`installGuard`、`hideTools`、`hideToolsAtFirstStep`、`installAgentGuard`、`signatureOf` |
 | `packages/dsh-qq-whale/lib/workspace-group.js` | 会话归组 | `attachSessionToWorkspace` |
 | `packages/dsh-qq-whale/lib/config.js` | 白名单与配置 | `CORE_ALLOW`、`OPTIONAL_ALLOW`、`DEFAULT_ALLOW`、`MODES`、`PRESET_ID`、`readConfig`、`wantsHide` |
-| `packages/dsh-qq-whale/cordis.patch.yml` | preset `qq` 的插件清单 | 决定 6 个 scoped 工具 |
+| `packages/dsh-qq-whale/cordis.patch.yml` | preset `qq` 的插件清单 | 决定 8 个 scoped 工具 |
 | `packages/dsh-qq-whale/test/agent-guard.test.mjs` | 行为契约 | 识别、双层降级、名单热更新、disposer 回收 |
 
 ---
@@ -196,7 +197,7 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 
 ---
 
-## 附录 A：18 个工具的来源（谁注册的、能不能遮）
+## 附录 A：22 个工具的来源（谁注册的、能不能遮）
 
 | # | 工具 | 注册方 | 层级 | 由谁决定可见 |
 |---|---|---|---|---|
@@ -206,13 +207,17 @@ whale 同时提供 preset `qq`，而官方插件配置里写着 `preset: qq`。
 | 4 | `read_image` | `dsh-tool-fs` | scoped | preset `plugins` |
 | 5 | `ask_user_question` | `dsh-tool-ask-user` | scoped | preset `plugins` |
 | 6 | `todo_write` | `dsh-tool-todo` | scoped | preset `plugins` |
-| 6a | `web_search` | `dsh-tool-web` | scoped | preset `plugins`（2026-12-02 加回，ADR-016） |
-| 6b | `web_fetch` | `dsh-tool-web` | scoped | preset `plugins`（同上） |
-| 7 | `qqbot_send_file` | `@tencent-connect/dsh-qqbot` | 全局 | whale 白名单 |
-| 8 | `qq_voice` | `dsh-qq-voice` | 全局 | whale 白名单（可选层） |
-| 9–16 | `memory_search` / `memory_read` / `memory_remember` / `memory_update` / `memory_project` / `memory_find_similar` / `memory_dream` / `memory_home` | `meow-memory` | 全局 | whale 白名单 |
+| 7 | `web_search` | `dsh-tool-web` | scoped | preset `plugins`（2026-12-02 加回，ADR-016） |
+| 8 | `web_fetch` | `dsh-tool-web` | scoped | preset `plugins`（同上） |
+| 9 | `qqbot_send_file` | `@tencent-connect/dsh-qqbot` | 全局 | whale 白名单 |
+| 10 | `qq_voice` | `dsh-qq-voice` | 全局 | whale 白名单（可选层） |
+| 11 | `share_post` | `dsh-qq-share` | 全局 | whale 白名单（可选层） |
+| 12 | `image_send` | `dsh-qq-image` | 全局 | whale 白名单（可选层） |
+| 13 | `sticker_manage` | `dsh-qq-image` | 全局 | whale 白名单（可选层） |
+| 14 | `image_generate` | `dsh-qq-image` | 全局 | whale 白名单（可选层） |
+| 15–22 | `memory_search` / `memory_read` / `memory_remember` / `memory_update` / `memory_project` / `memory_find_similar` / `memory_dream` / `memory_home` | `meow-memory` | 全局 | whale 白名单 |
 
-**读法**：前 6 个想减 → 改 preset；后 10 个想减 → 改 whale 的 `allowTools`。**方向别搞反**（ADR-015 的教训）。
+**读法**：前 8 个想减 → 改 preset；后 14 个想减 → 改 whale 的 `allowTools`。**方向别搞反**（ADR-015 的教训）。
 
 > ⚠️ **scoped 工具也必须进 allowTools**：`restrict` 遮不到它们，但 `guard` 是**执行期白名单**——
 > 不写进去，模型看得见、一调用就被拒。2026-12-02 真机踩到：`web_search` 报「QQ 场景：工具不可用」。

@@ -1,7 +1,7 @@
 # 运维手册（OPERATIONS）
 
-> 适用环境：DSH `0.2.2-rc.5` · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.16.1` + `dsh-qq-voice 0.4.2` + `dsh-qq-vault 0.6.1`
-> 最后核对：**2026-12-02**（官方 QQ Bot 协议；旧 NapCat/OneBot 栈已彻底移除，只剩 git tag `napcat-final` 作考古，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）· 每条结论都可用文中命令复验
+> 适用环境：DSH `0.3.0-rc.2`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · profile `web` · **官方 QQ Bot 协议** `@tencent-connect/dsh-qqbot 0.5.5` + `dsh-qq-whale 0.20.0` + `dsh-qq-core 0.1.1` + `dsh-qq-share 0.1.4` + `dsh-qq-image 0.3.1` + `dsh-qq-voice 0.5.1` + `dsh-qq-vault 0.7.1`
+> 最后核对：**2026-12-17**（官方 QQ Bot 协议；旧 NapCat/OneBot 栈已彻底移除，只剩 git tag `napcat-final` 作考古，决策见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)）· 每条结论都可用文中命令复验
 > 读者：下一个接手这台机器的 Agent / 运维同学。**先读完第 1 节再动手。**
 > 架构与数据流看 [`ARCHITECTURE.md`](./ARCHITECTURE.md)，本文只管「怎么操作、怎么排障」。
 
@@ -11,7 +11,7 @@
 
 | 事实 | 值 | 怎么验 |
 |---|---|---|
-| DSH 版本 | `0.2.2-rc.5` | `dsh --version` |
+| DSH 版本 | `0.3.0-rc.2` | `dsh --version` |
 | DSH_HOME | `/data/dsh` | 环境变量 / entrypoint |
 | profile 目录 | `/data/dsh/profiles/web` | `ls /data/dsh/profiles` |
 | 用户配置层 | `/data/dsh/profiles/web/cordis.patch.yml`（权限 600） | `ls -l` |
@@ -22,7 +22,7 @@
 | 重启方式 | **只能走 1Panel 面板**，不要在会话里 kill 进程 | — |
 | `/tmp` | **容器重启会清空** | 往 `/data/dsh/home` 写持久文件 |
 | `python3` | **不存在（只有 node）** | `which python3` → 空 |
-| Node | `v24.22.0` | `node -v` |
+| Node | `v24.22.3` | `node -v` |
 | QQ 通道 | 官方插件 `@tencent-connect/dsh-qqbot 0.5.5`（peer：`@tencent-connect/qqbot-connector 1.2.0`） | `dsh --profile web --dump-config \| grep -A6 "id: im-qqbot"` |
 | QQ 上游 | **QQ 开放平台** `api.sgroup.qq.com`（出站 WebSocket，无需公网 IP） | 见 §5.8 的连接检查 |
 | 机器人身份 | `appId` + `appSecret`（q.qq.com「开发设置」，Secret 只显示一次） | profile 的 `- id: im-qqbot` 段 |
@@ -226,12 +226,12 @@ cd /tmp && dsh --profile web --dump-config | grep -n "^- id: preset-"   # 看该
 ### 5.8.0 一键自检（先跑这个）
 
 ```bash
-npm run verify:official            # 9 项检查，失败会给出下一步提示
+npm run verify:official            # 15 项检查，失败会给出下一步提示
 npm run verify:official -- --json  # 机器可读
 ```
 
-检查内容：配置可组合 / 四个插件条目齐全 / 无旧协议残留 / 版本可读 / 插件是软链（改代码即生效）/
-最新 QQ 会话的 preset 与工具面（含核心工具、未暴露 terminal 等）/ 语音产物目录。
+检查内容：配置可组合 / 插件条目齐全（im-qqbot + 5 个自研插件）/ 无旧协议残留 / 版本可读 / 插件是软链（改代码即生效）/
+最新 QQ 会话的 preset 与工具面（含核心工具、未暴露 terminal 等、**22 项**且不含 `apply_patch`）/ 语音产物目录。
 
 **为什么值得跑**：这套栈里多数故障是静默的（工具面没收窄、密钥填成包名、插件是复制目录），
 肉眼看不出来。脚本把它们变成可判定断言，退出码非 0 即有问题。
@@ -295,7 +295,7 @@ console.log('含 terminal_open:', last?.includes('terminal_open'),
 " <session.v4.jsonl.zstd>
 ```
 
-判据：**出现 `terminal_open` / `bash` / `subagent` = 没收窄**（期望 15 项，见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md)）。
+判据：**出现 `terminal_open` / `bash` / `subagent` = 没收窄**（期望 22 项，见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md)）。
 
 > ⚠️ **本事件只在 header 变化时追加**（`reason: initial/resume/change/series`），不是每轮都写。所以：改完配置要**再发一条消息**才会出现新 header；只看得到一份旧的是正常的。
 
@@ -407,15 +407,15 @@ cd /tmp && dsh --profile web --dump-config > /dev/null; echo $?      # 改之前
 | 人格（人设卡） | ✅ 可用 | 人设卡 4497 字在 preset 的 `persona.prefix` 里，进系统提示、每轮都在（`system/message` 含「大肥鱼」） |
 | 准入 / 白名单 | ✅ 可用（用 OpenID + 配对码） | `access.c2cMode` / `access.groupMode` |
 | 记忆 | ✅ 可用 | `QQ_msg/.dsh-meow/memory.db`，群聊私聊共用 |
-| **识图（收图）** | 📖 具备配置项，**未逐一真机验证** | `media.*` 下载 + `qqbot_describe_image`；没测过，写能力时别写「已通过」 |
-| **生图** | ⛔ 随旧插件移除 | 依赖 qq-bot 的 `imageGen`（方舟 Seedream）。官方协议下没有等价工具，需要就另写 |
+| **识图（收图）** | ✅ 可用 | 官方插件把图下载到 `~/.dsh-qqbot/media`，模型用 `read_image` 打开本地路径（`session-69924a19…` 实测两次） |
+| **生图** | ✅ 可用（`image_generate`） | 火山方舟 Seedream（`dsh-qq-image`）；生图单独 120s 超时预算，超时归类 `timeout` |
 | **语音（发）** | ✅ 可用（两步） | `qq_voice` 合成落盘 → `qqbot_send_file` → 插件按扩展名 `sendVoice()`。实测回执 `已发送 … → c2c:<openid>` |
 | **语音（收）** | ✅ 可用（平台自带 ASR） | 插件读 `asr_refer_text`，模型看到 `[Voice message] <文本>` |
 | 文件发送 | ✅ 可用 | `qqbot_send_file`（路径白名单） |
-| 表情包（存/偷） | ⛔ 不可用 | 依赖旧通道的图像元数据（`sub_type`/`summary`），官方协议不提供 |
+| 表情包（存/偷） | ✅ 可用（`sticker_manage`） | 图库在 `QQ_msg/stickers`；`collect` 取 `.dsh-qqbot/media` 最新图入库（自动扫描默认关） |
 | 主动发言 | ⚠️ 受限 | 只能控「非 QQ 输入的回合」（`proactiveDelivery.externalTurns`）；平台对群主动消息有限制 |
 | 群管理（禁言/踢人） | ⛔ 无 | 官方协议不提供 |
-| 工具面收窄 | ✅ **16 项**（实测） | scoped 6 + 全局 10；全局其余由 whale `deny` 遮掉。见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md) |
+| 工具面收窄 | ✅ **22 项**（实测） | scoped 8 + 全局 14；全局其余由 whale `deny` 遮掉。见 [`03-reference/tool-surface.md`](../03-reference/tool-surface.md) |
 
 > 证据形态逐条列在[架构说明 §10 已验证能力清单](./ARCHITECTURE.md)；能力取舍见 [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md)。
 
@@ -458,9 +458,9 @@ meow-memory  ──> 独立（工作区记忆库）
 
 ### 10.3 升级耦合
 
-校验器只读 root `engines.dsh`，`dsh.compatibility` **不被读取**（`dsh-app-boot lib/index.js:1101-1155`）。
-官方插件 `@tencent-connect/dsh-qqbot` 的 `dsh.compatibility` 只标注了实测过 `0.2.0-rc.2`，本机是 `0.2.2-rc.5`——升级 DSH 前后都要跑一遍 §5.8。
-升级前：备份 `cordis.patch.yml`。
+0.3 的兼容性预检读插件 manifest 的 `engines.dsh`（没有则读 `@deepseek-ai/dsh-*` peer 范围，均按 SemVer `includePrerelease` 判断）。
+官方插件 `@tencent-connect/dsh-qqbot 0.5.5` 没有 `engines.dsh`，其 DSH peer 范围 `>=0.1.0-rc.6` 包含 `0.3.0-rc.2`；但它的 `dsh.compatibility.dshReleases` 只验证到 `0.2.0-rc.2`——升级前后都要跑一遍 §5.8。
+升级前：备份 `cordis.patch.yml`。用户明确「只更新自研插件」，第三方插件与官方插件均未在本次调整中改动。
 
 **当前没有任何 node_modules 补丁。** 用户明确否决打补丁（「我不希望通过补丁去调整」），历史补丁已完整还原并从仓库删除。
 
@@ -475,7 +475,7 @@ meow-memory  ──> 独立（工作区记忆库）
 | 仓库 | `https://github.com/Quisperc/dsh-qq-instruction`（**公开**，clone 不需要令牌） |
 | 插件市场索引 | `https://quisperc.github.io/dsh-qq-instruction/market/index.json` |
 | 索引托管 | GitHub Pages（`main` 分支 `/` 根目录，Pages 直接服务整个仓库） |
-| 已收录版本 | `dsh-qq-whale 0.14.0` · `dsh-qq-vault 0.5.0` |
+| 已收录版本 | `dsh-qq-whale 0.20.0` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.1` |
 | 安装 spec 形状 | `git+https://github.com/Quisperc/dsh-qq-instruction.git#<commit>&path:/packages/<包名>` |
 
 > 历史说明：仓库原先托管在私有 CNB（`cnb.cool/civer/…`，需令牌克隆）。**现在已不再需要连 CNB**，
@@ -533,7 +533,7 @@ node scripts/make-market-index.mjs --repo https://github.com/<owner>/<repo> --wr
 自托管索引只解决「自己/别人加索引就能装」，官方目录（DSH 自带市场源）需要另外提交。材料清单见
 [`market/README.md`](../../market/README.md) §5；其中「公开仓库」一项已满足。
 
-### 11.5 TTS 型号与端点（现行，`dsh-qq-voice 0.4.2`）
+### 11.5 TTS 型号与端点（现行，`dsh-qq-voice 0.5.1`）
 
 > `dsh-qq-voice` **只做合成**：文本 → WAV 落 `QQ_msg/voice-out/` → 返回路径，再由模型调 `qqbot_send_file` 发送（插件按扩展名调 `sendVoice()`）。
 > 下面这些是它的选型与参数事实，**不是历史资料**，改音色/换平台时直接照此核对。

@@ -9,6 +9,6 @@
 | 想知道什么 | 看哪里 |
 |---|---|
 | 现在能做什么、证据是什么 | [架构说明 §10 已验证能力清单](../05-handover/ARCHITECTURE.md) |
-| 工具面 16 项 | [工具面](./tool-surface.md) |
+| 工具面 22 项 | [工具面](./tool-surface.md) |
 | 迁移决策与能力取舍 | [ADR-014](../04-explanation/decisions/ADR-014-official-qqbot.md) |
 | 排障 | [运维手册 §5.8](../05-handover/OPERATIONS.md) |

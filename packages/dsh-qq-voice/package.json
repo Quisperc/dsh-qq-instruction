@@ -1,6 +1,6 @@
 {
   "name": "dsh-qq-voice",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "给 QQBot 加语音回复：qq_voice 把文字合成语音并落盘，返回文件路径；发送交给官方插件的 qqbot_send_file（按扩展名走 sendVoice）。",
   "icon": "icon.svg",
   "author": "civer",
@@ -30,8 +30,8 @@
     "docs"
   ],
   "engines": {
-    "node": ">=22.6",
-    "dsh": ">=0.2.0-rc.2"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.2.2-rc.5 <0.4.0"
   },
   "dsh": {
     "runtime": "host",
@@ -39,7 +39,7 @@
       "patch": "./cordis.patch.yml"
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.2 <0.3.0"
+      "dsh": ">=0.2.2-rc.5 <0.4.0"
     },
     "catalog": {
       "category": "qq",
@@ -84,7 +84,8 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/schemastery": "^3.18.5"
+    "@deepseek-ai/schemastery": "^3.18.5",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.4.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {

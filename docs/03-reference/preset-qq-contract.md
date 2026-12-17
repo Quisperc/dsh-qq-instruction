@@ -14,31 +14,32 @@
 
 **一句话**：preset = 「这个会话天生有什么能力」；whale 的 deny = 「宿主多给的东西里，哪些不许它看见」。
 
-## 2. 现行清单（2026-12-02）
+## 2. 现行清单（2026-12-17）
 
 | 行 id | 包 | 提供什么 | 备注 |
 |---|---|---|---|
-| `persona` | `@deepseek-ai/dsh-persona` | 系统提示里的人格段 | `prefix` = 风格锚点 + **大肥鱼人设卡全文（4497 字）** |
+| `persona` | `@deepseek-ai/dsh-persona` | 系统提示里的人格段 | `prefix` = 风格锚点 + **大肥鱼人设卡全文（约 4.9k 字）** |
 | `agent-instructions` | `@deepseek-ai/dsh-agent-instructions` | 工作区 `AGENTS.md` 注入 | `maxBytes: 65536` |
 | `time-context` | `@deepseek-ai/dsh-time-context` | 每回合的时间上下文 | 会往会话里插 pseudo-user 消息 |
-| `tool-fs` | `@deepseek-ai/dsh-tool-fs` | `read` `write` `edit` `read_image` | **scoped 注册，`restrict` 遮不掉** |
+| `tool-fs` | `@deepseek-ai/dsh-tool-fs` | `read` `write` `edit` `read_image` | **scoped 注册，`restrict` 遮不掉**；`applyPatch: false`（否则 DSH 0.3 会多出 `apply_patch`） |
 | `compaction`（group） | basic / command-compact / tool-result-pruner | 长会话压缩、`/compact` | pruner 阈值 8192 |
 | `tool-ask-user` | `@deepseek-ai/dsh-tool-ask-user` | `ask_user_question` | 活人感来源 |
 | `tool-todo` | `@deepseek-ai/dsh-tool-todo` | `todo_write` | 允许并行 in-progress |
+| `tool-web` | `@deepseek-ai/dsh-tool-web` | `web_search` `web_fetch` | `fetch: true`，搜索超时 60s（ADR-016） |
 | `tool-plugin-manager` | `@deepseek-ai/dsh-plugin-manager/tools` | — | **显式 `disabled: true`** |
 | `tool-plugin-market` | `@deepseek-ai/dsh-plugin-market/tools` | — | **显式 `disabled: true`** |
 
 评估过但**不启用**：`tool-schedule`（不受 QQ 侧节流约束，怕刷屏）、`tool-jobs`（缺启动工具）、`tool-goal`/planning（群里不可控）、`tool-skill`（收益低）。
 
-## 3. 这份清单产出 6 个 scoped 工具
+## 3. 这份清单产出 8 个 scoped 工具
 
 ```
-read  write  edit  read_image  ask_user_question  todo_write
+read  write  edit  read_image  ask_user_question  todo_write  web_search  web_fetch
 ```
 
-它们和 10 个全局工具（`qqbot_send_file`、`qq_voice`、`memory_*` 8）合起来正好是 QQ 会话能看到的 **16 项**（[工具面](./tool-surface.md)）。
+它们和 14 个全局工具（`qqbot_send_file`、`qq_voice`、`share_post`、`image_send`、`sticker_manage`、`image_generate`、`memory_*` 8）合起来正好是 QQ 会话能看到的 **22 项**（[工具面](./tool-surface.md)）。
 
-> 想增删这 6 项 → 只能改这张清单（增删插件行或换插件）。`tools.restrict` 对它们**无效**。
+> 想增删这 8 项 → 只能改这张清单（增删插件行或换插件）。`tools.restrict` 对它们**无效**。
 
 ## 4. 改这张清单的规矩
 

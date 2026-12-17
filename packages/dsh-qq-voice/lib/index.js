@@ -14,6 +14,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { defineTool } from '@deepseek-ai/dsh-tools';
+
 import { Config, readConfig, resolveApiKey, resolveSeed, resolveVoice, toolsEnabled } from './config.js';
 import { RATE_RANGE, PITCH_RANGE, VOLUME_RANGE, resolveTone } from './config.js';
 import { createThrottle } from './guard.js';
@@ -379,21 +381,14 @@ export function apply(ctx, rawConfig) {
   const throttle = createThrottle({ limits: () => current() });
   const tool = createVoiceTool({ getConfig: current, throttle });
 
-  void (async () => {
-    let defineTool;
-    try {
-      ({ defineTool } = await import('@deepseek-ai/dsh-tools'));
-    } catch (error) {
-      ctx.logger?.warn?.(`[dsh-qq-voice] 拿不到 @deepseek-ai/dsh-tools，qq_voice 未注册：${error instanceof Error ? error.message : String(error)}`);
-      return;
-    }
-    registerTool(ctx, () => {
-      const def = { ...tool, execute: tool.execute };
-      return typeof defineTool === 'function' ? defineTool(def) : def;
-    });
-    const cfg = current();
-    ctx.logger?.info?.(cfg.enabled === true
-      ? `[dsh-qq-voice] ${TOOL_NAME} 已注册（模型 ${cfg.ttsModel}，产物目录 ${cfg.outDir}，每小时 ${cfg.maxPerHour} 条）`
-      : `[dsh-qq-voice] 已加载但未启用（enabled=false）；到设置页打开并填 key 后生效`);
-  })();
+  // 同步注册：静态 import + apply 内立即 register。异步 IIFE 在 bundle 热重载时
+  // 可能落在已失效的 ctx 上，导致 schema 可见但执行器缺失（2026-12-06 教训）。
+  registerTool(ctx, () => {
+    const def = { ...tool, execute: tool.execute };
+    return typeof defineTool === 'function' ? defineTool(def) : def;
+  });
+  const cfg = current();
+  ctx.logger?.info?.(cfg.enabled === true
+    ? `[dsh-qq-voice] ${TOOL_NAME} 已注册（模型 ${cfg.ttsModel}，产物目录 ${cfg.outDir}，每小时 ${cfg.maxPerHour} 条）`
+    : `[dsh-qq-voice] 已加载但未启用（enabled=false）；到设置页打开并填 key 后生效`);
 }

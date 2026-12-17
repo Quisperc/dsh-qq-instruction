@@ -12,7 +12,7 @@
 | 查字段、查参数、查结论 | `03-reference/` | ✅ 现行（历史项已标注） |
 | 想知道为什么这么设计 | `04-explanation/` | ✅ 解释层，不含操作 |
 
-**版本基线（2026-12-09）**：DSH `0.2.2-rc.5` · 官方 QQ Bot 协议 `@tencent-connect/dsh-qqbot 0.5.5` · `dsh-qq-whale 0.19.1` · `dsh-qq-core 0.1.0` · `dsh-qq-share 0.1.3` · `dsh-qq-image 0.1.0` · `dsh-qq-voice 0.5.0` · `dsh-qq-vault 0.7.0`。
+**版本基线（2026-12-17）**：DSH `0.3.0-rc.2`（兼容范围 `>=0.2.2-rc.5 <0.4.0`） · 官方 QQ Bot 协议 `@tencent-connect/dsh-qqbot 0.5.5` · `dsh-qq-whale 0.20.0` · `dsh-qq-core 0.1.1` · `dsh-qq-share 0.1.4` · `dsh-qq-image 0.3.1` · `dsh-qq-voice 0.5.1` · `dsh-qq-vault 0.7.1`。
 读到与这行不符的版本号，以这行为准。旧的 NapCat/OneBot 通道**已彻底移除**，只留在 git tag `napcat-final` 里（决策见 [ADR-014](./04-explanation/decisions/ADR-014-official-qqbot.md)）。
 
 **状态标记**：✅ 现行 · 📖 参考 · 🕚 历史（内容作废，仅保留链接或考古价值）
@@ -37,7 +37,7 @@
 | 文档 | 内容 | 状态 |
 |---|---|---|
 | [`quick-start.md`](./01-tutorial/quick-start.md) | **15 分钟从零到「私聊一句它回一句」**：q.qq.com 建机器人 → 装插件 → 最小配置 → 三步验证 | ✅ **推荐入口**（2026-12-02 重写） |
-| [`installation.md`](./01-tutorial/installation.md) | 完整安装：四个插件、三段配置、人格卡同步流程、自检清单、**卸载顺序** | ✅ 现行（2026-12-02 重写） |
+| [`installation.md`](./01-tutorial/installation.md) | 完整安装：六个自研包（5 插件 + core 底座）、三段配置、人格卡同步流程、自检清单、**卸载顺序** | ✅ 现行（2026-12-17 复核） |
 | [`migrate.md`](./01-tutorial/migrate.md) | 换机器：导出四样东西 → 新机装 → 导入 → 六项检查 → 回滚 | ✅ 现行（2026-12-02 重写） |
 
 ---
@@ -56,10 +56,10 @@
 
 | 文档 | 查什么 | 状态 |
 |---|---|---|
-| [`tool-surface.md`](./03-reference/tool-surface.md) | **QQ 会话能用哪些工具**：16 项（scoped 6 + 全局 10）、`restrict` 只遮全局的语义、语音两步、guard 与 deny 分工 | ✅ 现行（2026-12-02） |
+| [`tool-surface.md`](./03-reference/tool-surface.md) | **QQ 会话能用哪些工具**：22 项（scoped 8 + 全局 14）、`restrict` 只遮全局的语义、语音两步、guard 与 deny 分工 | ✅ 现行（2026-12-17） |
 | [`whale-guard.md`](./03-reference/whale-guard.md) | **whale 守门机制**：识别时序、guard 与 restrict 两层、CORE/OPTIONAL 白名单、热更新、卸载顺序、排障清单、代码地图 | ✅ 现行（2026-12-02） |
-| [`preset-qq-contract.md`](./03-reference/preset-qq-contract.md) | preset `qq` 挂了哪些插件、产出哪 6 个 scoped 工具、改清单的规矩 | ✅ 现行（2026-12-02 重写） |
-| [`plugin-inventory.md`](./03-reference/plugin-inventory.md) | 四个插件各管什么、怎么查已装、哪些包不该再出现 | ✅ 现行（2026-12-02 重写） |
+| [`preset-qq-contract.md`](./03-reference/preset-qq-contract.md) | preset `qq` 挂了哪些插件、产出哪 8 个 scoped 工具、改清单的规矩 | ✅ 现行（2026-12-17 更新） |
+| [`plugin-inventory.md`](./03-reference/plugin-inventory.md) | 六个自研包各管什么、怎么查已装、哪些包不该再出现 | ✅ 现行（2026-12-17 更新） |
 | [`PLUGIN-SPEC-COMPLIANCE.md`](./03-reference/PLUGIN-SPEC-COMPLIANCE.md) | 三个自有插件对 DSH 插件规范的逐条合规矩阵 | ✅ 有效（2026-11-15） |
 | [`capability-report.md`](./03-reference/capability-report.md) | —（旧端点实测，内容已删） | 🕚 历史：仅保留跳转，供历史 ADR 链接 |
 | [`feature-matrix.md`](./03-reference/feature-matrix.md) | —（旧需求覆盖矩阵，内容已删） | 🕚 历史：同上 |

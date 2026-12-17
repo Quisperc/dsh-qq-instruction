@@ -2,6 +2,18 @@
 
 本文件只记**这个包**的变化。仓库级变更见根目录 `CHANGELOG.md`。
 
+## [0.1.4] - 2026-12-17
+
+适配 DSH `0.3.0-rc.2`。
+
+### Changed
+
+- `engines.dsh` / `dsh.compatibility.dsh` 改为 `>=0.2.2-rc.5 <0.4.0`，peer
+  `@deepseek-ai/dsh-tools` 范围同步放宽到 `<0.4.0`
+- `engines.node` 对齐 DSH 0.3 要求的 `^24.22.3 || >=26.13.1`
+- 代码无需改动：客户端只用 `React.createElement/useState/useEffect`，工具注册与
+  `exec.agent.session.id` 在目标版本仍成立
+
 ## [0.1.0] - 2026-12-05
 
 首个版本：**Twitter/X 链接 → 原生媒体流发到当前 QQ 会话**。

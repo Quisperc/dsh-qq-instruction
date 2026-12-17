@@ -15,7 +15,7 @@
 
 1. **群里必须 @ 机器人**：QQ 平台只推送 @ 消息；插件的 `requireMention: false` 只是「收到后不过滤」，**不能让平台多推**。
 2. **「这是不是 QQ 会话」靠 preset 判断**：官方插件会话 id 是 `session-<uuid>`（没有前缀），whale 用 `agent.session.header.agentPreset === 'qq'`。写成 `session.meta` 永远拿不到值；而且**恢复会话时 `agent/created` 早于 header 恢复**，所以 whale 会在首个 `pre-step` 再认一次。
-3. **preset 不是沙箱**：它只决定「挂哪些插件行」（→ scoped 工具），**遮不住全局工具**。收窄 = whale 用 `deny` 遮掉白名单外的全局工具 + `guard` 执行期兜底，结果 **16 项**。
+3. **preset 不是沙箱**：它只决定「挂哪些插件行」（→ scoped 工具），**遮不住全局工具**。收窄 = whale 用 `deny` 遮掉白名单外的全局工具 + `guard` 执行期兜底，结果 **22 项**。
 4. **人格只有一个入口**：大肥鱼人设卡（4497 字）在 preset 的 `persona.prefix`，进系统提示、每轮都在。旧的 `persona.text` 通道已随 `dsh-qq-bot` 移除。
 5. **卸 whale 前先改 preset**：把 `im-qqbot.preset` 改成 `standard`，否则每条消息都回「内部错误」。
 
