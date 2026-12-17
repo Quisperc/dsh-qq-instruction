@@ -5,8 +5,8 @@
     "zh": "QQBot 插件"
   },
   "description": {
-    "en": "Plugins for running a QQ (OneBot/NapCat) bot on DeepSeek Harness: a restricted agent preset, and settings-page backup.",
-    "zh": "在 DeepSeek Harness 上跑 QQ（OneBot/NapCat）机器人用的插件：受限 agent preset，以及设置页备份。"
+    "en": "Plugins for running a QQ bot on DeepSeek Harness with the official QQ Bot protocol: a restricted agent preset, image tools, link sharing, voice synthesis, and settings-page backup.",
+    "zh": "在 DeepSeek Harness 上用官方 QQ Bot 协议跑 QQ 机器人：受限 agent preset、发图、分享解析、语音合成与设置页备份。"
   },
   "metadata": {
     "categories": {
@@ -18,8 +18,8 @@
       },
       "qq": {
         "title": {
-          "en": "QQ / OneBot",
-          "zh": "QQ / OneBot"
+          "en": "QQ",
+          "zh": "QQ"
         }
       }
     },
@@ -61,6 +61,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.3.1",
+          "publishTimestamp": 1797472644,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "4f683920bc5fb1a560106a892cdf435a3d6be64b",
+            "path": "packages/dsh-qq-image"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.4.0"
+          }
+        },
         {
           "version": "0.3.0",
           "publishTimestamp": 1796833245,
@@ -147,6 +160,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.1.4",
+          "publishTimestamp": 1797472644,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "4f683920bc5fb1a560106a892cdf435a3d6be64b",
+            "path": "packages/dsh-qq-share"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.4.0"
+          }
+        },
         {
           "version": "0.1.3",
           "publishTimestamp": 1796833245,
@@ -237,6 +263,19 @@
       },
       "versions": [
         {
+          "version": "0.7.1",
+          "publishTimestamp": 1797472644,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "4f683920bc5fb1a560106a892cdf435a3d6be64b",
+            "path": "packages/dsh-qq-vault"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.4.0"
+          }
+        },
+        {
           "version": "0.7.0",
           "publishTimestamp": 1796833245,
           "source": {
@@ -320,6 +359,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.5.1",
+          "publishTimestamp": 1797472644,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "4f683920bc5fb1a560106a892cdf435a3d6be64b",
+            "path": "packages/dsh-qq-voice"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.4.0"
+          }
+        },
         {
           "version": "0.5.0",
           "publishTimestamp": 1796833245,
@@ -469,6 +521,19 @@
         ]
       },
       "versions": [
+        {
+          "version": "0.20.0",
+          "publishTimestamp": 1797472644,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Quisperc/dsh-qq-instruction",
+            "commit": "4f683920bc5fb1a560106a892cdf435a3d6be64b",
+            "path": "packages/dsh-qq-whale"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.4.0"
+          }
+        },
         {
           "version": "0.19.2",
           "publishTimestamp": 1796833245,
